@@ -237,8 +237,9 @@ def build_narrative(
         blocks = narrate_example(
             title=title,
             code=ex["code"],
-            commentary=ex.get("commentary"),
-            why=ex.get("why"),
+            commentary=ex.get("commentary") or entry.get("commentary" if idx == 1 else "extra_commentary"),
+            why=ex.get("why")
+            or entry.get("why" if idx == 1 else "extra_why"),
             expected_output=ex.get("expected_output") or _guess_result(ex["code"]),
             walkthrough=ex.get("walkthrough") if isinstance(ex.get("walkthrough"), list) else None,
             example_title=section_title,

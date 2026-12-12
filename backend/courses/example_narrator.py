@@ -179,8 +179,171 @@ def _is_slogan_commentary(text: str) -> bool:
         "exemple de référence pour",
         "variante examen pour",
         "preuve observable",
+        "sujet d’examen",
+        "sujet d'examen",
+        "sans recopier l’exemple",
+        "sans recopier l'exemple",
     )
     return any(m in low for m in markers)
+
+
+def what_code_does(
+    title: str,
+    code: str,
+    *,
+    commentary: str | None = None,
+    variant_index: int = 1,
+) -> str:
+    """Narration « Ce que fait ce code » — décrit le comportement réel, pas un slogan."""
+    raw = (commentary or "").strip()
+    if raw and len(raw) > 50 and not _is_slogan_commentary(raw):
+        return raw
+
+    bindings = _literal_bindings(code)
+    result = _guess_result(code)
+    kind = _code_kind(code)
+    focus = _title_focus(title)
+
+    if focus == "what_is_programming":
+        if "if" in code:
+            return (
+                "Le programme lit une valeur, teste une condition, puis affiche un seul message. "
+                f"Ici le résultat observé est : « {result or '…'} ». "
+                "L’autre branche existe dans le code, mais elle ne s’exécute pas avec ces valeurs."
+            )
+        return (
+            "Le programme suit trois étapes : il fixe des données d’entrée, "
+            "fait un calcul (traitement), puis affiche le résultat. "
+            f"Avec les valeurs de l’exemple, la console montre : « {result or '…'} »."
+        )
+
+    parts: list[str] = []
+
+    if bindings:
+        shown = ", ".join(f"`{k}` = {v}" for k, v in list(bindings.items())[:4])
+        parts.append(f"Au départ, on a {shown}.")
+
+    if kind == "condition" or re.search(r"\bif\s*\(", code):
+        m = re.search(r"if\s*\(([^)]+)\)", code)
+        cond = m.group(1).strip() if m else "…"
+        parts.append(
+            f"Ensuite le `if ({cond})` choisit une seule branche."
+        )
+    elif kind == "loop":
+        parts.append("Ensuite une boucle répète le corps tant que la condition reste vraie.")
+    elif kind == "function":
+        m = re.search(
+            r"^\s*(?:void|int|double|String|bool|[A-Z]\w*)\s+(\w+)\s*\(([^)]*)\)",
+            code,
+            flags=re.M,
+        )
+        if m and m.group(1) != "main":
+            parts.append(
+                f"La fonction `{m.group(1)}` reçoit `{m.group(2).strip() or '…'}`, "
+                "traite, puis renvoie ou affiche un résultat."
+            )
+    elif kind == "class":
+        m = re.search(r"class\s+(\w+)", code)
+        if m:
+            parts.append(
+                f"On définit la classe `{m.group(1)}`, on crée un objet, puis on utilise ses membres."
+            )
+    elif kind in {"list", "set", "map"}:
+        parts.append("On construit une collection, on la lit ou on la modifie, puis on observe l’effet.")
+    elif kind in {"flutter_ui", "flutter_state"}:
+        parts.append("On compose des widgets (et éventuellement un état) pour décrire l’écran.")
+    else:
+        parts.append("Le corps de `main` enchaîne les instructions dans l’ordre.")
+
+    if result:
+        parts.append(f"À la fin, on observe : « {result} ».")
+    elif "print(" in code:
+        parts.append("Les `print` montrent le comportement dans la console.")
+
+    if variant_index > 1:
+        parts.append("Compare avec l’exemple de référence : ce qui change, c’est surtout les valeurs ou la décision.")
+
+    return " ".join(parts) if parts else (
+        f"Ce code illustre « {title} » en exécutant des instructions dans l’ordre, "
+        "jusqu’à un effet visible (souvent un `print`)."
+    )
+
+
+def why_this_example(
+    title: str,
+    code: str,
+    *,
+    why: str | None = None,
+    variant_index: int = 1,
+) -> str:
+    """Narration « Pourquoi cet exemple » — intention pédagogique concrète."""
+    raw = (why or "").strip()
+    if raw and len(raw) > 40 and not _is_slogan_commentary(raw):
+        return raw
+
+    focus = _title_focus(title)
+    kind = _code_kind(code)
+
+    if focus == "what_is_programming":
+        if variant_index > 1:
+            return (
+                "Pour montrer qu’un programme ne se limite pas à calculer : "
+                "il peut aussi décider. Tu dois prédire quelle branche s’exécute."
+            )
+        return (
+            "Pour rendre visible le schéma de toute programmation : "
+            "entrée → traitement → sortie. Sans ça, « programmer » reste un mot vague."
+        )
+
+    if focus == "what_is_language":
+        return (
+            "Pour voir qu’un langage impose une forme exacte : "
+            "mots-clés, parenthèses, point-virgules — ce n’est pas du français approximatif."
+        )
+
+    if focus in {"dart_intro", "program_structure", "getting_started"}:
+        return (
+            "Pour ancrer le squelette minimal d’un programme Dart : "
+            "`main`, déclarations, instructions, puis un résultat observable."
+        )
+
+    if focus == "dart_vs_flutter":
+        return "Pour séparer clairement le langage (Dart) du framework UI (Flutter)."
+
+    if focus == "flutter_intro":
+        return "Pour relier chaque ligne à un élément d’interface (l’arbre de widgets)."
+
+    if variant_index > 1:
+        return (
+            f"Pour t’entraîner à adapter « {title} » : "
+            "mêmes idées, autres valeurs — tu dois prédire le nouvel effet."
+        )
+
+    by_kind = {
+        "function": (
+            f"Pour voir « {title} » en action : une logique écrite une fois, "
+            "réutilisée via un appel avec des arguments."
+        ),
+        "class": (
+            f"Pour concrêtiser « {title} » : modèle (classe) puis instance (objet) utilisable."
+        ),
+        "list": f"Pour manipuler plusieurs valeurs ordonnées — cœur de « {title} ».",
+        "set": f"Pour comprendre l’unicité des éléments dans « {title} ».",
+        "map": f"Pour associer clé → valeur, typique de « {title} ».",
+        "condition": (
+            f"Pour entraîner le raisonnement de « {title} » : "
+            "évaluer la condition, puis ne suivre qu’une branche."
+        ),
+        "loop": f"Pour compter les tours et prédire le résultat de « {title} ».",
+        "async": f"Pour clarifier l’ordre d’exécution avec `await` dans « {title} ».",
+        "flutter_ui": f"Pour lire l’arbre de widgets de « {title} » sans te perdre.",
+        "flutter_state": f"Pour lier changement d’état et rebuild dans « {title} ».",
+        "general": (
+            f"Pour transformer « {title} » en quelque chose de testable : "
+            "des données, un traitement, un résultat que tu peux expliquer."
+        ),
+    }
+    return by_kind.get(kind, by_kind["general"])
 
 
 def _scenario(title: str, code: str, kind: str, variant_index: int) -> str:
@@ -546,27 +709,32 @@ def narrate_example(
             result = cleaned
 
     scenario = _scenario(title, code, kind, variant_index)
-    blocks: list[dict[str, Any]] = [{"type": "prose", "text": scenario}]
+    does = what_code_does(
+        title, code, commentary=commentary, variant_index=variant_index
+    )
+    reason = why_this_example(title, code, why=why, variant_index=variant_index)
 
-    useful_commentary = (commentary or "").strip()
-    if (
-        useful_commentary
-        and len(useful_commentary) > 50
-        and not _is_slogan_commentary(useful_commentary)
-        and useful_commentary not in scenario
-    ):
-        blocks.append({"type": "prose", "text": useful_commentary})
-    elif why and len((why or "").strip()) > 40 and "sujet d’examen" not in (why or "").lower():
-        blocks.append({"type": "prose", "text": why.strip()})
-
-    blocks.append(
+    blocks: list[dict[str, Any]] = [
+        {"type": "prose", "text": scenario},
         {
             "type": "code",
             "title": example_title or (f"Exemple {variant_index}"),
             "code": code,
             "result": result,
-        }
-    )
+        },
+        {
+            "type": "callout",
+            "variant": "tip",
+            "title": "Ce que fait ce code",
+            "text": does,
+        },
+        {
+            "type": "callout",
+            "variant": "tip",
+            "title": "Pourquoi cet exemple",
+            "text": reason,
+        },
+    ]
 
     rows = _decomposition_rows(code, walkthrough)
     blocks.append(

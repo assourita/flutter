@@ -25,6 +25,8 @@ def _lesson(
     extra_output: str | None = None,
     commentary: str | None = None,
     extra_commentary: str | None = None,
+    why: str | None = None,
+    extra_why: str | None = None,
 ) -> dict:
     entry: dict = {
         "intro": intro,
@@ -49,6 +51,10 @@ def _lesson(
         entry["commentary"] = commentary
     if extra_commentary is not None:
         entry["extra_commentary"] = extra_commentary
+    if why is not None:
+        entry["why"] = why
+    if extra_why is not None:
+        entry["extra_why"] = extra_why
     return entry
 
 
@@ -110,9 +116,9 @@ ENRICHED["Qu'est-ce que la programmation ?"] = _lesson(
     ),
     code_output="Pages à réviser : 20",
     commentary=(
-        "Programmer, c’est écrire une suite d’instructions : ici on part de deux données "
-        "(notes, pages), on calcule un total, puis on affiche le résultat. "
-        "L’ordinateur ne « comprend » pas ton intention — il exécute exactement ces étapes."
+        "On part de deux données (`notes = 2`, `pages = 10`), on calcule `total = notes * pages`, "
+        "puis on affiche le résultat. La console montre « Pages à réviser : 20 ». "
+        "L’ordinateur n’interprète pas ton intention : il exécute exactement ces étapes."
     ),
     extra_code=(
         "void main() {\n"
@@ -128,8 +134,17 @@ ENRICHED["Qu'est-ce que la programmation ?"] = _lesson(
     ),
     extra_output="Objectif journalier atteint",
     extra_commentary=(
-        "Même idée en trois temps : une donnée (`heures`), une décision (`if`), une sortie (`print`). "
-        "Comme heures vaut 4 (≥ 2), seule la première branche s’exécute."
+        "Une donnée (`heures = 4`), une décision (`if heures >= 2`), une sortie. "
+        "Comme 4 ≥ 2, seule la première branche s’exécute : « Objectif journalier atteint ». "
+        "L’autre `print` est dans le code, mais il n’est pas atteint."
+    ),
+    why=(
+        "Pour rendre visible le schéma de toute programmation : "
+        "entrée → traitement → sortie. Sans ça, « programmer » reste un mot vague."
+    ),
+    extra_why=(
+        "Pour montrer qu’un programme peut aussi décider : "
+        "tu dois prédire quelle branche s’exécute selon la valeur."
     ),
     lines=[
         ("void main()", "Point d’entrée : Dart démarre toujours ici."),

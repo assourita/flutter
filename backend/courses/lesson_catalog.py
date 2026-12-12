@@ -1666,22 +1666,33 @@ def _enrich_commentary(
     source: str = "",
     variant: str = "reference",
 ) -> str:
-    """Garde un commentaire pédagogique court — sans slogans Code Lab / examen."""
-    _ = (code, source, variant)
-    base = (commentary or "").strip()
-    # Retire les slogans hérités d’anciennes versions
-    base = re.sub(
-        r"(Méthode\s*:.*|Variante examen\s*:.*|Référence\s*:.*|Inspiré de\s+\S+\.?)",
-        "",
-        base,
-        flags=re.I | re.S,
-    ).strip()
-    base = re.sub(r"\s{2,}", " ", base)
-    if base and len(base) > 40:
-        return base
-    return (
-        f"Lis cet exemple sur « {title} » : repère les données, le traitement, "
-        "puis ce qui s’affiche."
+    """Narration « Ce que fait ce code » — comportement réel de l’exemple."""
+    from courses.example_narrator import what_code_does
+
+    _ = source
+    return what_code_does(
+        title,
+        code,
+        commentary=commentary,
+        variant_index=2 if variant == "exam" else 1,
+    )
+
+
+def _enrich_why(
+    *,
+    title: str,
+    code: str,
+    why: str | None,
+    variant: str = "reference",
+) -> str:
+    """Narration « Pourquoi cet exemple » — intention pédagogique concrète."""
+    from courses.example_narrator import why_this_example
+
+    return why_this_example(
+        title,
+        code,
+        why=why,
+        variant_index=2 if variant == "exam" else 1,
     )
 
 
@@ -1722,8 +1733,6 @@ def enrich_examples_content(content: dict, title: str, source: str = "") -> dict
             "$" in expected or "interpolation" in expected.lower() or " · " in expected
         ):
             expected = _guess_expected_output(code) or expected
-        why = example.get("why") or ""
-
         enriched_examples.append(
             {
                 "title": example.get("title")
@@ -1737,7 +1746,12 @@ def enrich_examples_content(content: dict, title: str, source: str = "") -> dict
                     variant=variant,
                 ),
                 "expected_output": expected,
-                "why": why,
+                "why": _enrich_why(
+                    title=title,
+                    code=code,
+                    why=example.get("why"),
+                    variant=variant,
+                ),
                 "walkthrough": walkthrough,
             }
         )
@@ -1808,6 +1822,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
             or (
                 f"Exemple concret pour « {title} » : données, traitement, puis résultat affiché."
             ),
+            "why": entry.get("why") or "",
             "expected_output": entry.get("code_output") or _guess_expected_output(ref_code),
             "walkthrough": lines,
         },
@@ -1819,6 +1834,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
                 f"Même idée sous une autre forme pour « {title} ». "
                 "Change une valeur et prédits ce qui s’affiche."
             ),
+            "why": entry.get("extra_why") or "",
             "expected_output": entry.get("extra_output") or _guess_expected_output(extra_code),
             "walkthrough": _walkthrough_from_code(extra_code, title),
         },
