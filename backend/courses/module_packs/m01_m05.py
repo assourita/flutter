@@ -21,6 +21,10 @@ def _lesson(
     question: str,
     source: str,
     definitions: list[dict[str, str]] | None = None,
+    code_output: str | None = None,
+    extra_output: str | None = None,
+    commentary: str | None = None,
+    extra_commentary: str | None = None,
 ) -> dict:
     entry: dict = {
         "intro": intro,
@@ -37,6 +41,14 @@ def _lesson(
     }
     if definitions is not None:
         entry["definitions"] = definitions
+    if code_output is not None:
+        entry["code_output"] = code_output
+    if extra_output is not None:
+        entry["extra_output"] = extra_output
+    if commentary is not None:
+        entry["commentary"] = commentary
+    if extra_commentary is not None:
+        entry["extra_commentary"] = extra_commentary
     return entry
 
 
@@ -85,27 +97,45 @@ ENRICHED["Qu'est-ce que la programmation ?"] = _lesson(
     ),
     code=(
         "void main() {\n"
-        "  const objectif = 'Préparer l\\'examen Flutter';\n"
-        "  final etapes = 3;\n"
-        "  print('$objectif en $etapes modules lus aujourd\\'hui.');\n"
+        "  // Entrée : ce que l'on sait au départ\n"
+        "  int notes = 2;\n"
+        "  int pages = 10;\n"
+        "\n"
+        "  // Traitement : étapes précises, sans ambiguïté\n"
+        "  int total = notes * pages;\n"
+        "\n"
+        "  // Sortie : résultat observable\n"
+        "  print('Pages à réviser : $total');\n"
         "}\n"
+    ),
+    code_output="Pages à réviser : 20",
+    commentary=(
+        "Programmer, c’est écrire une suite d’instructions : ici on part de deux données "
+        "(notes, pages), on calcule un total, puis on affiche le résultat. "
+        "L’ordinateur ne « comprend » pas ton intention — il exécute exactement ces étapes."
     ),
     extra_code=(
         "void main() {\n"
-        "  // Algorithme minimal : lire une valeur, décider, afficher\n"
-        "  final heuresEtude = 4;\n"
-        "  if (heuresEtude >= 2) {\n"
+        "  int heures = 4;\n"
+        "\n"
+        "  // Décision : une seule branche s'exécute\n"
+        "  if (heures >= 2) {\n"
         "    print('Objectif journalier atteint');\n"
         "  } else {\n"
         "    print('Ajoute une session de révision');\n"
         "  }\n"
         "}\n"
     ),
+    extra_output="Objectif journalier atteint",
+    extra_commentary=(
+        "Même idée en trois temps : une donnée (`heures`), une décision (`if`), une sortie (`print`). "
+        "Comme heures vaut 4 (≥ 2), seule la première branche s’exécute."
+    ),
     lines=[
-        ("void main()", "Point d'entrée obligatoire de tout programme Dart."),
-        ("const objectif = ...", "Constante de compilation : valeur fixe connue à l'avance."),
-        ("final etapes = 3;", "Variable assignée une seule fois à l'exécution."),
-        ("print(...)", "Instruction d'effet : affiche un message dans la console."),
+        ("void main()", "Point d’entrée : Dart démarre toujours ici."),
+        ("int notes = 2;", "Donnée d’entrée : on fixe une valeur de départ."),
+        ("int total = notes * pages;", "Traitement : calcul déterministe à partir des entrées."),
+        ("print(...)", "Sortie : on observe le résultat dans la console."),
     ],
     errors=[
         "Croire que l'ordinateur « comprend » une consigne vague ou implicite.",

@@ -1059,24 +1059,126 @@ def _code_signals(code: str) -> list[str]:
     return signals
 
 
+def _literal_bindings(code: str) -> dict[str, str]:
+    """Valeurs littérales simples déclarées dans le code (pour prédire print)."""
+    bindings: dict[str, str] = {}
+    for name, val in re.findall(
+        r"""(?:const|final|var|int|double|String|num)\s+(\w+)\s*=\s*['"]([^'"]*)['"]""",
+        code,
+    ):
+        bindings[name] = val
+    for name, val in re.findall(
+        r"""(?:const|final|var|int|double|num)\s+(\w+)\s*=\s*(-?\d+(?:\.\d+)?)""",
+        code,
+    ):
+        bindings[name] = val
+    for name, val in re.findall(
+        r"""(?:const|final|var|bool)\s+(\w+)\s*=\s*(true|false)""",
+        code,
+    ):
+        bindings[name] = val
+    return bindings
+
+
+def _resolve_print_expr(expr: str, bindings: dict[str, str], code: str) -> str | None:
+    expr = " ".join(expr.split()).strip()
+    if (expr.startswith("'") and expr.endswith("'")) or (
+        expr.startswith('"') and expr.endswith('"')
+    ):
+        return expr[1:-1]
+
+    # Interpolation : '$x ...' ou "${x}"
+    if "$" in expr:
+        preview = expr.strip("'\"")
+        for name, val in bindings.items():
+            preview = preview.replace(f"${{{name}}}", val).replace(f"${name}", val)
+        # Calculs simples du type '$total' où total = a * b déjà lié
+        if "$" not in preview:
+            return preview
+        # Tente notes * pages dans une assignation utilisée dans le print
+        m_assign = re.search(
+            r"""(?:const|final|var|int|double|num)\s+(\w+)\s*=\s*(\w+)\s*([+\-*/])\s*(\w+)""",
+            code,
+        )
+        if m_assign:
+            dest, left, op, right = m_assign.groups()
+            if left in bindings and right in bindings:
+                try:
+                    a, b = float(bindings[left]), float(bindings[right])
+                    result = {"+": a + b, "-": a - b, "*": a * b, "/": a / b}[op]
+                    if result == int(result):
+                        result = int(result)
+                    preview = preview.replace(f"${{{dest}}}", str(result)).replace(
+                        f"${dest}", str(result)
+                    )
+                except Exception:
+                    pass
+        if "$" not in preview:
+            return preview
+        return None  # Trop ambigu : mieux vaut ne rien inventer
+
+    # Expression arithmétique pure
+    if re.fullmatch(r"[\d\s\+\-\*/\(\)\.]+", expr):
+        try:
+            return str(eval(expr))  # noqa: S307 — pédagogique, expression contrôlée
+        except Exception:
+            return expr
+
+    # Identifiant seul
+    if re.fullmatch(r"[A-Za-z_]\w*", expr) and expr in bindings:
+        return bindings[expr]
+
+    return expr
+
+
+def _active_print_exprs(code: str) -> list[str]:
+    """
+    Retourne les print réellement atteignables.
+    Pour un if/else simple sur une comparaison numérique littérale, ne garde qu'une branche.
+    """
+    # if (name op number) { print('A'); } else { print('B'); }
+    m = re.search(
+        r"""if\s*\(\s*(\w+)\s*(>=|<=|==|!=|>|<)\s*(-?\d+(?:\.\d+)?)\s*\)\s*\{"""
+        r"""\s*print\((['\"][^'\"]*['\"])\);\s*\}"""
+        r"""\s*else\s*\{\s*print\((['\"][^'\"]*['\"])\);\s*\}""",
+        code,
+        flags=re.DOTALL,
+    )
+    if m:
+        name, op, right, then_expr, else_expr = m.groups()
+        bindings = _literal_bindings(code)
+        if name in bindings:
+            try:
+                left = float(bindings[name])
+                right_v = float(right)
+                ok = {
+                    ">=": left >= right_v,
+                    "<=": left <= right_v,
+                    "==": left == right_v,
+                    "!=": left != right_v,
+                    ">": left > right_v,
+                    "<": left < right_v,
+                }[op]
+                return [then_expr if ok else else_expr]
+            except Exception:
+                pass
+
+    return re.findall(r"print\((.+?)\);", code, flags=re.DOTALL)[:6]
+
+
 def _guess_expected_output(code: str) -> str | None:
-    prints = re.findall(r"print\((.+?)\);", code, flags=re.DOTALL)
+    bindings = _literal_bindings(code or "")
+    prints = _active_print_exprs(code or "")
     if not prints:
         return None
     previews: list[str] = []
-    for expr in prints[:4]:
-        expr = " ".join(expr.split())
-        if (expr.startswith("'") and expr.endswith("'")) or (
-            expr.startswith('"') and expr.endswith('"')
-        ):
-            previews.append(expr[1:-1])
-        elif expr.startswith("`") or "$" in expr:
-            previews.append(f"(interpolation) {expr}")
-        else:
-            previews.append(expr)
+    for expr in prints:
+        resolved = _resolve_print_expr(expr, bindings, code or "")
+        if resolved is not None:
+            previews.append(resolved)
     if not previews:
         return None
-    return "Console : " + " · ".join(previews)
+    return "\n".join(previews)
 
 
 def _strip_trailing_punct(text: str) -> str:
@@ -1564,31 +1666,23 @@ def _enrich_commentary(
     source: str = "",
     variant: str = "reference",
 ) -> str:
+    """Garde un commentaire pédagogique court — sans slogans Code Lab / examen."""
+    _ = (code, source, variant)
     base = (commentary or "").strip()
-    chunks: list[str] = []
-    if base:
-        chunks.append(base)
-    else:
-        chunks.append(
-            f"Exemple minimal pour comprendre « {title} » : lis le code, prédits le résultat, puis vérifie."
-        )
-
-    for signal in _code_signals(code)[:2]:
-        if signal not in " ".join(chunks):
-            chunks.append(signal)
-
-    if variant == "exam":
-        chunks.append(
-            "Variante examen : change une valeur, prédits la nouvelle sortie, puis explique l’écart en 20 secondes."
-        )
-    else:
-        chunks.append(
-            "Méthode : 1) lis 2) prédits 3) exécute dans le Code Lab 4) explique à voix haute."
-        )
-
-    if source and source not in " ".join(chunks):
-        chunks.append(f"Référence : {source}.")
-    return " ".join(chunks)
+    # Retire les slogans hérités d’anciennes versions
+    base = re.sub(
+        r"(Méthode\s*:.*|Variante examen\s*:.*|Référence\s*:.*|Inspiré de\s+\S+\.?)",
+        "",
+        base,
+        flags=re.I | re.S,
+    ).strip()
+    base = re.sub(r"\s{2,}", " ", base)
+    if base and len(base) > 40:
+        return base
+    return (
+        f"Lis cet exemple sur « {title} » : repère les données, le traitement, "
+        "puis ce qui s’affiche."
+    )
 
 
 def enrich_examples_content(content: dict, title: str, source: str = "") -> dict:
@@ -1623,11 +1717,12 @@ def enrich_examples_content(content: dict, title: str, source: str = "") -> dict
         walkthrough = _merge_pack_hints(auto_walkthrough, hints)
 
         expected = example.get("expected_output") or _guess_expected_output(code)
-        why = example.get("why") or (
-            f"Cet exemple te prépare à reconnaître et expliquer « {title} » dans un sujet d’examen."
-            if idx == 0
-            else f"Entraîne-toi à adapter « {title} » sans recopier l’exemple de référence."
-        )
+        # Recalcule si la sortie legacy est encore brute ($var) ou multi-branches ambiguës
+        if isinstance(expected, str) and (
+            "$" in expected or "interpolation" in expected.lower() or " · " in expected
+        ):
+            expected = _guess_expected_output(code) or expected
+        why = example.get("why") or ""
 
         enriched_examples.append(
             {
@@ -1709,9 +1804,9 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         {
             "title": f"Exemple de référence — {title}",
             "code": ref_code,
-            "commentary": (
-                f"Exemple de référence pour « {title} ». "
-                + (f"Inspiré de {source}." if source else "À exécuter dans le Code Lab.")
+            "commentary": entry.get("commentary")
+            or (
+                f"Exemple concret pour « {title} » : données, traitement, puis résultat affiché."
             ),
             "expected_output": entry.get("code_output") or _guess_expected_output(ref_code),
             "walkthrough": lines,
@@ -1719,9 +1814,10 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         {
             "title": f"Variante d'entraînement — {title}",
             "code": extra_code,
-            "commentary": (
-                f"Variante examen pour « {title} » : change les valeurs, prédits le résultat, "
-                "puis vérifie dans le Code Lab."
+            "commentary": entry.get("extra_commentary")
+            or (
+                f"Même idée sous une autre forme pour « {title} ». "
+                "Change une valeur et prédits ce qui s’affiche."
             ),
             "expected_output": entry.get("extra_output") or _guess_expected_output(extra_code),
             "walkthrough": _walkthrough_from_code(extra_code, title),

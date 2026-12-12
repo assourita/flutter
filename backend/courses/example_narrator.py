@@ -10,45 +10,130 @@ import re
 from typing import Any
 
 
+def _literal_bindings(code: str) -> dict[str, str]:
+    bindings: dict[str, str] = {}
+    for name, val in re.findall(
+        r"""(?:const|final|var|int|double|String|num)\s+(\w+)\s*=\s*['"]([^'"]*)['"]""",
+        code,
+    ):
+        bindings[name] = val
+    for name, val in re.findall(
+        r"""(?:const|final|var|int|double|num)\s+(\w+)\s*=\s*(-?\d+(?:\.\d+)?)""",
+        code,
+    ):
+        bindings[name] = val
+    for name, val in re.findall(
+        r"""(?:const|final|var|bool)\s+(\w+)\s*=\s*(true|false)""",
+        code,
+    ):
+        bindings[name] = val
+    return bindings
+
+
+def _resolve_print_expr(expr: str, bindings: dict[str, str], code: str) -> str | None:
+    expr = " ".join(expr.split()).strip()
+    if (expr.startswith("'") and expr.endswith("'")) or (
+        expr.startswith('"') and expr.endswith('"')
+    ):
+        return expr[1:-1]
+
+    if "$" in expr:
+        preview = expr.strip("'\"")
+        for name, val in bindings.items():
+            preview = preview.replace(f"${{{name}}}", val).replace(f"${name}", val)
+        if "$" not in preview:
+            return preview
+        m_assign = re.search(
+            r"""(?:const|final|var|int|double|num)\s+(\w+)\s*=\s*(\w+)\s*([+\-*/])\s*(\w+)""",
+            code,
+        )
+        if m_assign:
+            dest, left, op, right = m_assign.groups()
+            if left in bindings and right in bindings:
+                try:
+                    a, b = float(bindings[left]), float(bindings[right])
+                    result = {"+": a + b, "-": a - b, "*": a * b, "/": a / b}[op]
+                    if result == int(result):
+                        result = int(result)
+                    preview = preview.replace(f"${{{dest}}}", str(result)).replace(
+                        f"${dest}", str(result)
+                    )
+                except Exception:
+                    pass
+        if "$" not in preview:
+            return preview
+        return None
+
+    if re.fullmatch(r"[\d\s\+\-\*/\(\)\.]+", expr):
+        try:
+            return str(eval(expr))  # noqa: S307
+        except Exception:
+            return expr
+
+    if re.fullmatch(r"[A-Za-z_]\w*", expr) and expr in bindings:
+        return bindings[expr]
+    return expr
+
+
+def _active_print_exprs(code: str) -> list[str]:
+    m = re.search(
+        r"""if\s*\(\s*(\w+)\s*(>=|<=|==|!=|>|<)\s*(-?\d+(?:\.\d+)?)\s*\)\s*\{"""
+        r"""\s*print\((['\"][^'\"]*['\"])\);\s*\}"""
+        r"""\s*else\s*\{\s*print\((['\"][^'\"]*['\"])\);\s*\}""",
+        code,
+        flags=re.DOTALL,
+    )
+    if m:
+        name, op, right, then_expr, else_expr = m.groups()
+        bindings = _literal_bindings(code)
+        if name in bindings:
+            try:
+                left = float(bindings[name])
+                right_v = float(right)
+                ok = {
+                    ">=": left >= right_v,
+                    "<=": left <= right_v,
+                    "==": left == right_v,
+                    "!=": left != right_v,
+                    ">": left > right_v,
+                    "<": left < right_v,
+                }[op]
+                return [then_expr if ok else else_expr]
+            except Exception:
+                pass
+    return re.findall(r"print\((.+?)\);", code or "", flags=re.DOTALL)[:6]
+
+
 def _guess_result(code: str) -> str | None:
-    prints = re.findall(r"print\((.+?)\);", code or "", flags=re.DOTALL)
+    bindings = _literal_bindings(code or "")
+    prints = _active_print_exprs(code or "")
     if not prints:
         return None
     lines: list[str] = []
-    for expr in prints[:6]:
-        expr = " ".join(expr.split())
-        if (expr.startswith("'") and expr.endswith("'")) or (
-            expr.startswith('"') and expr.endswith('"')
-        ):
-            lines.append(expr[1:-1])
-        elif "$" in expr or "${" in expr:
-            # Essaie une interpolation simple pour les littéraux évidents
-            preview = expr
-            for name, val in re.findall(
-                r"""(?:const|final|var)\s+(\w+)\s*=\s*['"]([^'"]+)['"]""",
-                code,
-            ):
-                preview = preview.replace(f"${name}", val).replace(f"${{{name}}}", val)
-            for name, val in re.findall(
-                r"""(?:const|final|var|int|double)\s+(\w+)\s*=\s*(\d+(?:\.\d+)?)""",
-                code,
-            ):
-                preview = preview.replace(f"${name}", val).replace(f"${{{name}}}", val)
-            if preview != expr and "$" not in preview:
-                lines.append(preview.strip("'\""))
-            else:
-                lines.append(f"(interpolation) {expr}")
-        else:
-            # Expressions arithmétiques simples
-            simple = re.fullmatch(r"[\d\s\+\-\*/\(\)\.]+", expr)
-            if simple:
-                try:
-                    lines.append(str(eval(expr)))  # noqa: S307 — code pédagogique contrôlé
-                except Exception:
-                    lines.append(expr)
-            else:
-                lines.append(expr)
+    for expr in prints:
+        resolved = _resolve_print_expr(expr, bindings, code or "")
+        if resolved is not None:
+            lines.append(resolved)
     return "\n".join(lines) if lines else None
+
+
+def _title_focus(title: str) -> str | None:
+    t = (title or "").lower()
+    if "qu'est-ce que la programmation" in t:
+        return "what_is_programming"
+    if "langage de programmation" in t:
+        return "what_is_language"
+    if "présentation de dart" in t or t == "dart":
+        return "dart_intro"
+    if "présentation de flutter" in t:
+        return "flutter_intro"
+    if "différence entre dart et flutter" in t:
+        return "dart_vs_flutter"
+    if "structure d'un programme" in t:
+        return "program_structure"
+    if "première exécution" in t or "installation" in t:
+        return "getting_started"
+    return None
 
 
 def _code_kind(code: str) -> str:
@@ -70,153 +155,225 @@ def _code_kind(code: str) -> str:
         return "loop"
     if re.search(r"\bif\s*\(", code):
         return "condition"
-    if re.search(
-        r"^\s*(?:void|int|double|String|bool|Future|dynamic|[A-Z]\w*)\s+\w+\s*\(",
+
+    # Fonction nommée hors main uniquement — void main() seul n'est pas « une leçon fonctions »
+    named = re.findall(
+        r"^\s*(?:static\s+)?(?:void|int|double|String|bool|Future|dynamic|[A-Z]\w*)\s+(\w+)\s*\(",
         code,
         flags=re.M,
-    ):
+    )
+    if any(name != "main" for name in named):
         return "function"
     return "general"
 
 
+def _is_slogan_commentary(text: str) -> bool:
+    low = text.lower()
+    markers = (
+        "méthode :",
+        "variante examen",
+        "inspiré de",
+        "code lab",
+        "à voix haute",
+        "distingue ce qui est immuable",
+        "exemple de référence pour",
+        "variante examen pour",
+        "preuve observable",
+    )
+    return any(m in low for m in markers)
+
+
 def _scenario(title: str, code: str, kind: str, variant_index: int) -> str:
     """Texte avant le code — ton prof, concret, comme ChatGPT."""
+    focus = _title_focus(title)
+
+    if focus == "what_is_programming":
+        if variant_index > 1:
+            return (
+                "Même idée, avec une décision en plus. "
+                "Un programme lit des données, choisit une branche, puis produit un effet visible. "
+                "Prédits quelle branche s’exécute avant de regarder le résultat."
+            )
+        return (
+            "Programmer, ce n’est pas « parler à l’ordinateur » en français. "
+            "C’est écrire une suite d’instructions sans ambiguïté : "
+            "des données d’entrée, un traitement, une sortie observable. "
+            "Voici un mini-programme Dart qui suit exactement ce schéma."
+        )
+
+    if focus == "what_is_language":
+        return (
+            f"Un langage impose un vocabulaire et une grammaire stricts. "
+            f"Dans cet exemple lié à « {title} », chaque mot-clé a un sens précis : "
+            "si tu changes une lettre, le programme refuse de démarrer. "
+            "Observe la structure formelle, pas seulement le résultat."
+        )
+
+    if focus in {"dart_intro", "program_structure", "getting_started"}:
+        return (
+            f"Tout programme Dart commence dans `main`. "
+            f"Cet exemple sur « {title} » montre le squelette minimal : "
+            "déclarer des données, faire un calcul ou une action, afficher le résultat."
+        )
+
+    if focus == "flutter_intro":
+        return (
+            "Flutter construit l’interface comme un arbre de widgets. "
+            "Même sans émulateur ici, tu dois savoir dire ce que chaque widget apporte à l’écran."
+        )
+
+    if focus == "dart_vs_flutter":
+        return (
+            "Dart est le langage ; Flutter est le kit UI qui s’appuie sur Dart. "
+            "L’exemple ci-dessous reste du Dart exécutable : c’est la base avant les widgets."
+        )
+
     if variant_index > 1:
         return (
-            f"Voici une variante pour t’entraîner sur « {title} ». "
-            "Lis d’abord le code, prédits le résultat à voix haute, "
-            "puis compare avec la sortie ci-dessous. "
-            "L’objectif n’est pas de recopier : c’est de comprendre ce qui change."
+            f"Variante pour solidifier « {title} ». "
+            "Lis le code, prédits le résultat, puis compare avec la sortie. "
+            "L’intérêt : voir ce qui change quand les valeurs changent."
         )
 
     templates = {
         "function": (
-            f"Imagine que tu dois refaire plusieurs fois le même calcul ou la même action "
-            f"dans ton programme. Sans « {title} », tu copierais les mêmes lignes encore et encore — "
-            "et au moindre changement, tu risquerais d’oublier une copie. "
-            "Une fonction permet d’écrire la logique une seule fois, puis de l’appeler "
-            "avec des valeurs différentes. Regarde cet exemple minimal."
+            f"Tu dois refaire le même calcul plusieurs fois. "
+            f"Sans fonction, tu recopies les lignes — et tu oublies une copie au moindre changement. "
+            f"« {title} » montre comment écrire la logique une fois, puis l’appeler avec d’autres valeurs."
         ),
         "class": (
-            f"Tu veux représenter plusieurs entités du même type (étudiants, produits, écrans…). "
-            f"Sans classe, tu multiplierais des variables isolées difficiles à faire évoluer. "
-            f"« {title} » te donne un modèle : la classe décrit la structure, "
-            "et chaque objet est une instance concrète. Voici un exemple pour le voir clairement."
+            f"Tu représentes plusieurs entités du même type. "
+            f"« {title} » te donne un modèle : la classe décrit la structure, chaque objet est une instance."
         ),
         "list": (
-            "Tu dois stocker plusieurs valeurs dans un ordre précis : notes, noms, messages… "
-            "Créer une variable par élément devient vite ingérable. "
-            f"Avec « {title} », tu regroupes tout dans une seule collection ordonnée. "
-            "Observe comment on crée la liste, on lit un élément, puis on l’affiche."
+            f"Plusieurs valeurs ordonnées (notes, noms…) : une variable par élément devient ingérable. "
+            f"Avec « {title} », tout est regroupé dans une collection ordonnée."
         ),
         "set": (
-            "Parfois tu veux une collection **sans doublons** : villes uniques, tags distincts… "
-            f"C’est exactement le rôle de « {title} ». "
-            "Regarde ce qui se passe quand on tente d’ajouter deux fois la même valeur."
+            f"Tu veux une collection sans doublons. "
+            f"C’est le rôle de « {title} » — regarde ce qui se passe si la même valeur revient."
         ),
         "map": (
-            "Tu as besoin d’associer une clé à une valeur : nom → âge, id → profil… "
-            f"« {title} » (une Map) stocke ces paires. "
-            "Dans l’exemple, tu verras comment écrire une Map, lire une clé, puis afficher le résultat."
+            f"Tu associes une clé à une valeur (nom → âge…). "
+            f"« {title} » stocke ces paires ; tu les lis ensuite par clé."
         ),
         "condition": (
-            "Ton programme doit choisir : admis ou ajourné, vrai ou faux, branche A ou branche B. "
-            f"« {title} » te permet de tester une condition et d’exécuter seulement le bon bloc. "
-            "Suis l’exemple et prédits quelle branche s’exécute avant de regarder le résultat."
+            f"Le programme doit choisir une branche. "
+            f"Avec « {title} », tu testes une condition et tu n’exécutes que le bon bloc. "
+            "Prédits le chemin avant de lire le résultat."
         ),
         "loop": (
-            "Tu dois répéter une action plusieurs fois : afficher chaque note, parcourir une liste… "
-            f"« {title} » évite de recopier le même code. "
-            "Dans l’exemple, compte mentalement combien de tours auront lieu, puis vérifie."
+            f"Tu répètes une action. "
+            f"« {title} » évite de recopier le même code : compte les tours, puis vérifie."
         ),
         "async": (
-            "Certaines opérations prennent du temps (réseau, fichier, délai). "
-            f"Avec « {title} », tu attends le résultat sans bloquer toute la logique de façon confuse. "
-            "Lis l’ordre des instructions : le `await` change vraiment la chronologie."
+            f"Certaines opérations prennent du temps. "
+            f"Avec « {title} », `await` fixe la chronologie : tu attends la valeur avant de continuer."
         ),
         "flutter_ui": (
-            "En Flutter, l’interface est un arbre de widgets. "
-            f"« {title} » montre comment composer cet arbre : parent, enfants, propriétés. "
-            "Même sans émulateur ici, tu dois savoir expliquer ce que construit chaque ligne."
+            f"L’UI Flutter est un arbre de widgets. "
+            f"« {title} » montre parent, enfants et propriétés — explique ce que construit chaque ligne."
         ),
         "flutter_state": (
-            "L’écran doit réagir quand une donnée change (compteur, formulaire…). "
-            f"« {title} » illustre le lien entre état et reconstruction de l’UI. "
-            "Repère où l’état change et ce que cela implique pour l’affichage."
+            f"L’écran réagit quand une donnée change. "
+            f"« {title} » relie l’état à la reconstruction de l’UI."
         ),
         "general": (
-            f"Voici un exemple concret pour comprendre « {title} ». "
-            "Ne te contente pas de le lire en diagonale : "
-            "identifie les données, le traitement, puis ce qui s’affiche. "
-            "Ensuite on va le décortiquer pièce par pièce."
+            f"Exemple concret pour « {title} ». "
+            "Repère les données, le traitement, puis ce qui s’affiche — "
+            "ensuite on décortique pièce par pièce."
         ),
     }
     return templates.get(kind, templates["general"])
 
 
 def _retain(title: str, kind: str, code: str, variant_index: int) -> str:
+    focus = _title_focus(title)
+    if focus == "what_is_programming":
+        return (
+            "Programmer = entrée → étapes déterministes → sortie observable. "
+            "Si tu ne peux pas expliquer ces trois parties, tu n’as pas encore compris l’exemple."
+        )
+    if focus == "what_is_language":
+        return (
+            "Un langage impose une syntaxe exacte. "
+            "À l’examen, montre que tu sais lire la structure formelle, pas seulement le résultat."
+        )
+    if focus in {"dart_intro", "program_structure", "getting_started"}:
+        return (
+            "Retiens : tout démarre dans `main`, puis viennent déclarations et instructions. "
+            "Sans exécution, tu ne valides jamais ta logique."
+        )
+    if focus == "dart_vs_flutter":
+        return "Dart = langage. Flutter = framework UI par-dessus Dart. Ne les confonds pas à l’oral."
+    if focus == "flutter_intro":
+        return "En Flutter, explique toujours l’arbre : quel parent, quels enfants, quelles propriétés."
+
     if variant_index > 1:
         return (
             f"Si tu changes une valeur dans cet exemple de « {title} », "
             "tu dois pouvoir prédire le nouveau résultat avant de l’exécuter."
         )
+
     mapping = {
         "function": (
-            f"Une fonction liée à « {title} » reçoit des arguments, exécute un traitement, "
-            "et peut renvoyer un résultat avec `return` — tu l’appelles autant de fois que nécessaire."
+            f"Une fonction liée à « {title} » reçoit des arguments, traite, "
+            "et peut renvoyer un résultat avec `return`."
         ),
         "class": (
             f"Pour « {title} » : la classe est le modèle, l’objet est l’instance. "
-            "Le constructeur initialise les champs au moment de la création."
+            "Le constructeur initialise les champs à la création."
         ),
         "list": (
             "Dans une List, le premier élément a l’indice 0. "
-            f"Retiens aussi `add`, `length` et le parcours — essentiels pour « {title} »."
+            f"Retiens `add`, `length` et le parcours pour « {title} »."
         ),
         "set": (
             "Un Set ignore les doublons. "
-            f"Utilise-le pour « {title} » dès que l’unicité compte plus que l’ordre strict."
+            f"Utile pour « {title} » dès que l’unicité compte."
         ),
         "map": (
             "Une Map associe clé → valeur. "
-            f"Pour « {title} », tu accèdes aux données avec `map[clé]`, pas avec un indice numérique."
+            f"Pour « {title} », tu accèdes avec `map[clé]`."
         ),
         "condition": (
-            f"Avec « {title} », seule la branche dont la condition est vraie s’exécute. "
-            "À l’examen, prédits toujours le chemin avant d’expliquer le code."
+            f"Avec « {title} », seule la branche vraie s’exécute. "
+            "Prédits toujours le chemin avant d’expliquer."
         ),
         "loop": (
-            f"Pour « {title} », sache dire : valeur de départ, condition d’arrêt, mise à jour, "
-            "et ce que fait le corps à chaque tour."
+            f"Pour « {title} » : départ, condition d’arrêt, mise à jour, "
+            "et rôle du corps à chaque tour."
         ),
         "async": (
             f"Dans « {title} », `await` attend la fin d’un Future. "
-            "Sans lui, tu manipules une promesse, pas encore la valeur finale."
+            "Sans lui, tu manipules une promesse, pas la valeur."
         ),
         "flutter_ui": (
-            f"Pour « {title} », explique l’arbre : quel widget parent, quels enfants, "
-            "quelles propriétés (padding, text, color…)."
+            f"Pour « {title} », explique l’arbre : parent, enfants, propriétés."
         ),
         "flutter_state": (
-            f"Pour « {title} », `setState` signale un changement d’état et demande le rebuild de l’UI."
+            f"Pour « {title} », `setState` signale un changement et demande le rebuild."
         ),
         "general": (
-            f"À l’examen, explique « {title} » en trois temps : données → traitement → résultat observé."
+            f"Explique « {title} » en trois temps : données → traitement → résultat observé."
         ),
     }
     text = mapping.get(kind, mapping["general"])
-    # Ancre au code si on détecte un nom de fonction/classe
-    m = re.search(r"\b(?:void|int|double|String|bool|[A-Z]\w*)\s+(\w+)\s*\(", code)
-    if m and kind == "function":
+    m = re.search(
+        r"^\s*(?:void|int|double|String|bool|[A-Z]\w*)\s+(\w+)\s*\(",
+        code,
+        flags=re.M,
+    )
+    if m and kind == "function" and m.group(1) != "main":
         text = (
             f"La fonction `{m.group(1)}` illustre « {title} » : "
-            "paramètres en entrée, logique au milieu, résultat (ou effet) en sortie."
+            "paramètres en entrée, logique au milieu, résultat en sortie."
         )
     m = re.search(r"\bclass\s+(\w+)", code)
     if m and kind == "class":
         text = (
             f"La classe `{m.group(1)}` est le modèle ; "
-            f"`{m.group(1)}(...)` crée un objet concret — c’est le cœur de « {title} »."
+            f"`{m.group(1)}(...)` crée un objet — cœur de « {title} »."
         )
     return text
 
@@ -233,38 +390,40 @@ def _decomposition_rows(code: str, walkthrough: list[dict] | None = None) -> lis
         seen.add(key)
         rows.append([key, meaning])
 
-    # import
     for m in re.finditer(r"import\s+['\"]([^'\"]+)['\"]", code):
         add(f"import '{m.group(1)}'", "Importe la bibliothèque nécessaire avant d’utiliser ses symboles.")
 
-    # class
     m = re.search(r"class\s+(\w+)(?:\s+extends\s+(\w+))?", code)
     if m:
         if m.group(2):
             add(
                 f"class {m.group(1)} extends {m.group(2)}",
-                f"Déclare la classe `{m.group(1)}` qui hérite de `{m.group(2)}` (réutilise son comportement).",
+                f"Déclare la classe `{m.group(1)}` qui hérite de `{m.group(2)}`.",
             )
         else:
-            add(f"class {m.group(1)}", f"Déclare le modèle `{m.group(1)}` : structure + comportements réutilisables.")
+            add(f"class {m.group(1)}", f"Déclare le modèle `{m.group(1)}` : structure + comportements.")
 
-    # fields
+    # Commentaires utiles (souvent pédagogiques dans les intros)
+    for m in re.finditer(r"//\s*(.+)", code):
+        note = m.group(1).strip()
+        if note and len(note) > 8:
+            add(f"// {note[:60]}", "Commentaire pour le lecteur : n’est pas exécuté.")
+            break
+
     for m in re.finditer(
         r"^\s*(String|int|double|bool|List<[^>]+>|Map<[^>]+>|Set<[^>]+>|[A-Z]\w*\??)\s+(\w+)\s*;",
         code,
         flags=re.M,
     ):
-        add(f"{m.group(1)} {m.group(2)}", f"Champ `{m.group(2)}` de type `{m.group(1)}` propre à chaque objet.")
+        add(f"{m.group(1)} {m.group(2)}", f"Champ `{m.group(2)}` de type `{m.group(1)}`.")
 
-    # constructor This.x
     m = re.search(r"([A-Z]\w*)\s*\(([^)]*this\.[^)]*)\)", code)
     if m:
         add(
             f"{m.group(1)}({m.group(2).strip()})",
-            "Constructeur : à la création de l’objet, il initialise les champs avec les arguments reçus.",
+            "Constructeur : initialise les champs à la création de l’objet.",
         )
 
-    # function signatures (non main)
     for m in re.finditer(
         r"^\s*(?:static\s+)?(void|int|double|String|bool|dynamic|Future(?:<[^>]+>)?|[A-Z]\w*)\s+"
         r"(\w+)\s*\(([^)]*)\)\s*(?:async\s*)?(?:\{|=>)",
@@ -286,28 +445,37 @@ def _decomposition_rows(code: str, walkthrough: list[dict] | None = None) -> lis
                 f"Fonction `{name}` : reçoit `{params or '…'}`, traite, renvoie un `{ret}`.",
             )
 
-    # arrow
+    # Déclarations locales int/final/const
+    for m in re.finditer(
+        r"^\s*(?:const|final|var|int|double|String|bool|num)\s+(\w+)\s*=\s*([^;]+);",
+        code,
+        flags=re.M,
+    ):
+        name, value = m.group(1), m.group(2).strip()
+        if re.search(r"[+\-*/]", value) and not re.fullmatch(r"-?\d+(?:\.\d+)?", value):
+            add(
+                f"{name} = {value}",
+                f"Traitement : calcule `{value}` et stocke le résultat dans `{name}`.",
+            )
+        else:
+            add(
+                f"{name} = {value}",
+                f"Donnée d’entrée `{name}` : part de la valeur `{value}`.",
+            )
+
     m = re.search(r"(\w+)\s*\([^)]*\)\s*=>\s*([^;]+);", code)
     if m and m.group(1) != "builder":
         add(
             f"{m.group(1)}(...) => ...",
-            f"Forme fléchée : version courte qui calcule directement `{m.group(2).strip()}`.",
+            f"Forme fléchée : calcule directement `{m.group(2).strip()}`.",
         )
 
-    # return
     m = re.search(r"return\s+([^;]+);", code)
     if m:
         add(f"return {m.group(1).strip()}", "Renvoie ce résultat à l’appelant et termine la fonction.")
 
-    # named/optional params hints
     if "required " in code:
         add("required ...", "Paramètre nommé obligatoire : tu dois le fournir à l’appel.")
-    if re.search(r"\[[^\]]+\]", code) and "List" not in code.split("[")[0][-10:]:
-        add("[paramètre]", "Paramètre positionnel optionnel (peut être omis).")
-    if re.search(r"\{[^}]*required|\{[^}]*\w+\s*=", code):
-        add("{nom: valeur}", "Paramètres nommés : l’appel cite les noms → code plus lisible (très Flutter).")
-
-    # collections ops
     if ".add(" in code:
         add(".add(...)", "Ajoute un élément à la collection.")
     if ".remove(" in code:
@@ -317,33 +485,29 @@ def _decomposition_rows(code: str, walkthrough: list[dict] | None = None) -> lis
     if "for (" in code or "for(" in code:
         add("for (...)", "Boucle : répète le corps tant que la condition d’arrêt n’est pas atteinte.")
     if re.search(r"\bif\s*\(", code):
-        add("if (...)", "Test conditionnel : le bloc suivant ne s’exécute que si la condition est vraie.")
+        add("if (...)", "Test : le bloc suivant ne s’exécute que si la condition est vraie.")
     if "else" in code:
-        add("else", "Branche alternative : s’exécute seulement si le `if` était faux.")
-
-    # print / runApp / setState
+        add("else", "Branche alternative : seulement si le `if` était faux.")
     if "print(" in code:
-        add("print(...)", "Affiche une valeur dans la console pour observer le comportement.")
+        add("print(...)", "Affiche une valeur dans la console — c’est la sortie observable.")
     if "runApp(" in code:
         add("runApp(...)", "Démarre l’application Flutter avec le widget racine.")
     if "setState(" in code:
-        add("setState(() { ... })", "Signale un changement d’état et demande à Flutter de reconstruire l’UI.")
+        add("setState(() { ... })", "Signale un changement d’état et demande le rebuild de l’UI.")
     if "Navigator.push" in code:
         add("Navigator.push(...)", "Empile un nouvel écran sur la pile de navigation.")
 
-    # Fallback: use walkthrough if still thin
     if len(rows) < 3 and walkthrough:
         for step in walkthrough[:8]:
             if isinstance(step, dict) and step.get("line") and step.get("explanation"):
                 add(str(step["line"])[:80], str(step["explanation"]))
 
-    # Absolute fallback: first meaningful lines
     if len(rows) < 2:
         for raw in code.splitlines():
             s = raw.strip()
-            if not s or s in {"{", "}"}:
+            if not s or s in {"{", "}"} or s.startswith("//"):
                 continue
-            add(s[:80], "Étape importante de cet exemple : explique son rôle à l’oral en une phrase.")
+            add(s[:80], "Étape importante : explique son rôle en une phrase.")
             if len(rows) >= 5:
                 break
 
@@ -366,26 +530,35 @@ def narrate_example(
     prose scénario → code(+résultat) → prose décortiquons → table → callout à retenir.
     """
     kind = _code_kind(code)
-    result = expected_output or _guess_result(code)
+    # Préférer une sortie résolue ; ignorer les sorties brutes du type "$var ..."
+    result = expected_output
+    if result and ("$" in result or "interpolation" in result.lower()):
+        result = _guess_result(code) or result
+    if not result:
+        result = _guess_result(code)
+    # Nettoie le préfixe legacy "Console : "
+    if result and result.startswith("Console : "):
+        cleaned = result[len("Console : ") :]
+        if " · " in cleaned and "$" not in cleaned:
+            # Ancien format multi-print ambigu → recalcule
+            result = _guess_result(code) or cleaned.split(" · ")[0]
+        else:
+            result = cleaned
 
-    # 1) Scénario avant code
     scenario = _scenario(title, code, kind, variant_index)
-    # Si un commentary pack est déjà riche et non générique, on l'intègre après le scénario
     blocks: list[dict[str, Any]] = [{"type": "prose", "text": scenario}]
-    if commentary and len(commentary.strip()) > 60 and "Regarde cet exemple" not in commentary:
-        # Garde seulement la partie utile, sans les slogans Code Lab
-        cleaned = re.sub(
-            r"(Méthode\s*:.*|Référence\s*:.*|Variante examen\s*:.*)$",
-            "",
-            commentary.strip(),
-            flags=re.I | re.S,
-        ).strip()
-        if cleaned and cleaned not in scenario:
-            blocks.append({"type": "prose", "text": cleaned})
-    elif why and len(why.strip()) > 40:
+
+    useful_commentary = (commentary or "").strip()
+    if (
+        useful_commentary
+        and len(useful_commentary) > 50
+        and not _is_slogan_commentary(useful_commentary)
+        and useful_commentary not in scenario
+    ):
+        blocks.append({"type": "prose", "text": useful_commentary})
+    elif why and len((why or "").strip()) > 40 and "sujet d’examen" not in (why or "").lower():
         blocks.append({"type": "prose", "text": why.strip()})
 
-    # 2) Code + résultat
     blocks.append(
         {
             "type": "code",
@@ -395,14 +568,13 @@ def narrate_example(
         }
     )
 
-    # 3) Décortiquons
     rows = _decomposition_rows(code, walkthrough)
     blocks.append(
         {
             "type": "prose",
             "text": (
-                "Décortiquons ce code. Chaque ligne a un rôle précis : "
-                "si tu sais l’expliquer, tu sauras le reconstruire à l’examen."
+                "Décortiquons ce code. Chaque élément a un rôle précis : "
+                "si tu sais l’expliquer, tu sauras le reconstruire."
             ),
         }
     )
@@ -415,7 +587,6 @@ def narrate_example(
         }
     )
 
-    # 4) À retenir
     blocks.append(
         {
             "type": "callout",

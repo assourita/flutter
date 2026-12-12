@@ -82,7 +82,7 @@ def build_narrative(
             {
                 "title": f"Exemple de référence — {title}",
                 "code": entry["code"],
-                "commentary": "",
+                "commentary": entry.get("commentary") or "",
                 "expected_output": entry.get("code_output") or _guess_result(entry["code"]),
                 "walkthrough": [
                     {"line": a, "explanation": b} for a, b in (entry.get("lines") or [])
@@ -94,7 +94,7 @@ def build_narrative(
                 {
                     "title": f"Variante d'entraînement — {title}",
                     "code": entry["extra_code"],
-                    "commentary": "",
+                    "commentary": entry.get("extra_commentary") or "",
                     "expected_output": entry.get("extra_output") or _guess_result(entry["extra_code"]),
                     "walkthrough": [],
                 }
