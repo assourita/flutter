@@ -1795,7 +1795,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         lines = _walkthrough_from_code(entry.get("code") or "", title)
 
     exam_tips = [
-        f"Module {module_order} — {module_title} : sois capable d'expliquer {title} à l'oral.",
+        "Sois capable d’expliquer la notion à l’oral avec un mini exemple.",
         "Cite un exemple minimal et prédits son résultat.",
     ]
     if source:
@@ -1816,24 +1816,17 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
 
     examples = [
         {
-            "title": f"Exemple de référence — {title}",
+            "title": "Exemple de référence",
             "code": ref_code,
-            "commentary": entry.get("commentary")
-            or (
-                f"Exemple concret pour « {title} » : données, traitement, puis résultat affiché."
-            ),
+            "commentary": entry.get("commentary") or "",
             "why": entry.get("why") or "",
             "expected_output": entry.get("code_output") or _guess_expected_output(ref_code),
             "walkthrough": lines,
         },
         {
-            "title": f"Variante d'entraînement — {title}",
+            "title": "Variante d'entraînement",
             "code": extra_code,
-            "commentary": entry.get("extra_commentary")
-            or (
-                f"Même idée sous une autre forme pour « {title} ». "
-                "Change une valeur et prédits ce qui s’affiche."
-            ),
+            "commentary": entry.get("extra_commentary") or "",
             "why": entry.get("extra_why") or "",
             "expected_output": entry.get("extra_output") or _guess_expected_output(extra_code),
             "walkthrough": _walkthrough_from_code(extra_code, title),
@@ -1873,25 +1866,25 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         ],
         summary=[
             entry["definition"],
-            f"Retiens l'analogie et l'exemple de {title}.",
-            "Enchaîne avec l'exercice et le quiz de la leçon.",
+            "Retiens l’analogie et l’exemple de référence.",
+            "Enchaîne avec l’exercice et le quiz de la leçon.",
         ],
         guided_exercise={
             "title": "Exercice guidé",
             "statement": (
-                f"Reproduis l'exemple de « {title} », change une valeur, "
-                "exécute, puis explique l'effet observé."
+                "Reproduis l’exemple de référence, change une seule valeur, "
+                "exécute, puis explique l’effet observé."
             ),
         },
         autonomous_exercise={
             "title": "Exercice autonome",
             "statement": (
-                f"Invente un mini exemple original qui utilise « {title} » "
-                "sans recopier le cours."
+                "Écris un mini programme original sur cette notion, "
+                "sans recopier le cours mot à mot, puis explique-le en 30 secondes."
             ),
         },
         checkpoint_question=entry.get("question")
-        or f"Explique {title} avec tes propres mots et donne un exemple.",
+        or "Explique la notion avec tes propres mots et donne un exemple.",
         exam_tips=exam_tips,
     )
     return enrich_examples_content(content, title, source=source)

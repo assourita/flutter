@@ -177,12 +177,15 @@ def _is_slogan_commentary(text: str) -> bool:
         "à voix haute",
         "distingue ce qui est immuable",
         "exemple de référence pour",
+        "exemple concret pour",
         "variante examen pour",
+        "même idée sous une autre forme",
         "preuve observable",
         "sujet d’examen",
         "sujet d'examen",
         "sans recopier l’exemple",
         "sans recopier l'exemple",
+        "change une valeur et prédits",
     )
     return any(m in low for m in markers)
 
@@ -296,9 +299,14 @@ def why_this_example(
         )
 
     if focus == "what_is_language":
+        if variant_index > 1:
+            return (
+                "Pour ancrer qu’une faute de syntaxe n’est pas « un détail » : "
+                "sans `;` (ou avec un mot-clé inventé), rien ne s’exécute."
+            )
         return (
-            "Pour voir qu’un langage impose une forme exacte : "
-            "mots-clés, parenthèses, point-virgules — ce n’est pas du français approximatif."
+            "Pour voir la forme minimale d’un programme Dart valide : "
+            "point d’entrée, instruction, effet observable — sans jargon inutile."
         )
 
     if focus in {"dart_intro", "program_structure", "getting_started"}:
@@ -365,11 +373,16 @@ def _scenario(title: str, code: str, kind: str, variant_index: int) -> str:
         )
 
     if focus == "what_is_language":
+        if variant_index > 1:
+            return (
+                "Ici on insiste sur la rigueur : une variable, un `print`, "
+                "et un commentaire qui montre une erreur typique (point-virgule oublié). "
+                "Le programme valide s’exécute ; la ligne commentée rappelle ce qui ferait échouer la compilation."
+            )
         return (
-            f"Un langage impose un vocabulaire et une grammaire stricts. "
-            f"Dans cet exemple lié à « {title} », chaque mot-clé a un sens précis : "
-            "si tu changes une lettre, le programme refuse de démarrer. "
-            "Observe la structure formelle, pas seulement le résultat."
+            "Un langage n’accepte pas le flou : chaque mot-clé (`void`, `main`, `print`) "
+            "a un rôle fixe. Change une lettre et le fichier ne démarre plus. "
+            "Observe d’abord la forme du programme, ensuite le texte affiché."
         )
 
     if focus in {"dart_intro", "program_structure", "getting_started"}:
@@ -458,9 +471,14 @@ def _retain(title: str, kind: str, code: str, variant_index: int) -> str:
             "Si tu ne peux pas expliquer ces trois parties, tu n’as pas encore compris l’exemple."
         )
     if focus == "what_is_language":
+        if variant_index > 1:
+            return (
+                "Une seule erreur de forme (`;` manquant, mauvais mot-clé) suffit à bloquer l’exécution. "
+                "À l’oral : montre que tu sais repérer la faute, pas seulement lire la sortie."
+            )
         return (
-            "Un langage impose une syntaxe exacte. "
-            "À l’examen, montre que tu sais lire la structure formelle, pas seulement le résultat."
+            "Retiens la forme minimale d’un fichier Dart : commentaire optionnel, `main`, instructions terminées. "
+            "Le résultat console vient après la syntaxe correcte — jamais l’inverse."
         )
     if focus in {"dart_intro", "program_structure", "getting_started"}:
         return (
@@ -740,10 +758,7 @@ def narrate_example(
     blocks.append(
         {
             "type": "prose",
-            "text": (
-                "Décortiquons ce code. Chaque élément a un rôle précis : "
-                "si tu sais l’expliquer, tu sauras le reconstruire."
-            ),
+            "text": "Décortiquons les pièces utiles de cet exemple :",
         }
     )
     blocks.append(

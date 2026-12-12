@@ -206,12 +206,33 @@ ENRICHED["Qu'est-ce qu'un langage de programmation ?"] = _lesson(
         "  print('Langage: Dart');\n"
         "}\n"
     ),
+    code_output="Langage: Dart",
+    commentary=(
+        "Le fichier commence éventuellement par un commentaire, puis `void main()` "
+        "(point d’entrée obligatoire). L’instruction `print('Langage: Dart');` "
+        "est une phrase complète du langage : mot-clé d’appel + littéral + `;`. "
+        "Résultat console : Langage: Dart."
+    ),
+    why=(
+        "Pour montrer la forme minimale d’un programme Dart valide — "
+        "la grammaire avant le « message » affiché."
+    ),
     extra_code=(
         "void main() {\n"
         "  final message = 'Syntaxe valide';\n"
         "  print(message);\n"
         "  // print(message) // erreur : point-virgule manquant en Dart\n"
         "}\n"
+    ),
+    extra_output="Syntaxe valide",
+    extra_commentary=(
+        "On déclare `message`, on l’affiche, et un commentaire rappelle une faute classique : "
+        "sans `;`, le compilateur refuse le fichier. "
+        "Avec ce code-ci, seule la version correcte s’exécute → Syntaxe valide."
+    ),
+    extra_why=(
+        "Pour ancrer qu’une erreur de forme n’est pas un détail : "
+        "sans la syntaxe exacte, rien ne s’affiche."
     ),
     lines=[
         ("// ...", "Commentaire sur une ligne, ignoré à l'exécution."),
