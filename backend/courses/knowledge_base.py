@@ -1962,9 +1962,18 @@ KB: dict[str, dict] = {
 
 
 def lookup(title: str) -> dict | None:
+    """Préfère les packs module-par-module (contenu enrichi), puis KB historique."""
+    try:
+        from courses.module_packs import get_enriched
+
+        pack_entry = get_enriched(title)
+        if pack_entry:
+            return pack_entry
+    except Exception:  # noqa: BLE001
+        pass
+
     if title in KB:
         return KB[title]
-    # fuzzy contains match
     lower = title.lower()
     for key, value in KB.items():
         if key.lower() == lower:

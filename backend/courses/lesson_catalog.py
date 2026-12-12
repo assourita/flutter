@@ -1064,19 +1064,46 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         ),
     }
 
-    return lesson(
-        introduction=entry["intro"],
-        analogy=entry["analogy"],
-        definitions=[
-            {"term": title, "definition": entry["definition"]},
+    definitions = list(entry.get("definitions") or [])
+    if not definitions:
+        definitions = [{"term": title, "definition": entry["definition"]}]
+    if not any(d.get("term") == "Application examen" for d in definitions):
+        definitions.append(
             {
                 "term": "Application examen",
                 "definition": (
-                    f"À l'écrit/oral, on attend une définition claire de « {title} », "
-                    "un mini-exemple, et la capacité à prédire un résultat ou repérer une erreur."
+                    f"À l'écrit/oral : définir « {title} », illustrer, "
+                    "prédire un résultat et repérer une erreur typique."
                 ),
-            },
-        ],
+            }
+        )
+
+    examples = [
+        {
+            "title": "Exemple issu des notions officielles",
+            "code": entry["code"],
+            "commentary": (
+                f"Exemple de référence pour {title}. "
+                + (f"Inspiré de {source}." if source else "À exécuter dans le Code Lab.")
+            ),
+        },
+        extra_example,
+    ]
+    for idx, custom in enumerate(entry.get("examples") or [], start=1):
+        if isinstance(custom, dict) and custom.get("code"):
+            examples.append(
+                {
+                    "title": custom.get("title") or f"Exemple complémentaire {idx}",
+                    "code": custom["code"],
+                    "commentary": custom.get("commentary")
+                    or f"Variante pédagogique pour {title}.",
+                }
+            )
+
+    return lesson(
+        introduction=entry["intro"],
+        analogy=entry["analogy"],
+        definitions=definitions,
         explanation=(
             f"{entry['explanation']}\n\n"
             f"Approfondissement — {title}\n"
@@ -1086,17 +1113,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
             f"4. Réponds au checkpoint sans notes, puis vérifie avec le quiz de leçon.\n"
             f"5. Fais l'exercice noté en bas de page si disponible."
         ),
-        examples=[
-            {
-                "title": "Exemple issu des notions officielles",
-                "code": entry["code"],
-                "commentary": (
-                    f"Exemple de référence pour {title}. "
-                    + (f"Inspiré de {source}." if source else "À exécuter dans le Code Lab.")
-                ),
-            },
-            extra_example,
-        ],
+        examples=examples,
         line_by_line=lines,
         common_errors=(entry.get("errors") or [])
         + [
@@ -1223,11 +1240,21 @@ def build_generated_content(title: str, module_title: str, module_order: int) ->
 
 
 def get_lesson_content(module_order: int, title: str, module_title: str) -> dict:
+    """Préfère les packs enrichis module-par-module quand disponibles."""
+    kb_entry = kb_lookup(title)
+    # Les packs module_packs priment dès qu'une entrée réelle existe.
+    pack_rich = bool(
+        kb_entry
+        and kb_entry.get("intro")
+        and kb_entry.get("code")
+        and (kb_entry.get("extra_code") or kb_entry.get("definitions") or kb_entry.get("lines"))
+    )
+    if pack_rich:
+        return build_from_knowledge_base(title, module_title, module_order, kb_entry)
+
     key = (module_order, title)
     if key in PRIORITY_CONTENT:
         content = PRIORITY_CONTENT[key]
-        # Enrichit les leçons prioritaires avec la source officielle si disponible.
-        kb_entry = kb_lookup(title)
         if kb_entry and kb_entry.get("source"):
             tips = list(content.get("exam_tips") or [])
             tip = f"Référence officielle : {kb_entry['source']}"
