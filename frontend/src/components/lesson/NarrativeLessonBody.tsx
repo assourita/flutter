@@ -6,7 +6,7 @@ import { cn } from "@/utils/cn";
 type Block =
   | { type: "prose"; text: string }
   | { type: "code"; title?: string; code: string; result?: string | null }
-  | { type: "table"; headers: string[]; rows: string[][] }
+  | { type: "table"; headers: string[]; rows: string[][]; caption?: string }
   | { type: "callout"; variant?: "remember" | "tip" | "warning"; title?: string; text: string }
   | { type: "exercise"; title?: string; statement: string; hint?: string };
 
@@ -102,8 +102,8 @@ function BlockView({ block }: { block: Block }) {
         </pre>
         {block.result ? (
           <div className="border-t border-border bg-[#111827] px-4 py-3">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#93C5FD]">
-              Résultat
+            <div className="text-[11px] font-semibold tracking-wide text-[#93C5FD]">
+              Résultat :
             </div>
             <pre className="mt-1 whitespace-pre-wrap font-mono text-sm text-[#D1FAE5]">
               {block.result}
@@ -120,34 +120,44 @@ function BlockView({ block }: { block: Block }) {
   }
 
   if (block.type === "table") {
+    const caption =
+      block.caption ||
+      (block.headers[0] === "Élément" && block.headers[1]?.startsWith("Signification")
+        ? "Décortiquons"
+        : undefined);
     return (
-      <div className="overflow-x-auto rounded-2xl border border-border">
-        <table className="min-w-full text-left text-sm">
-          <thead className="bg-background">
-            <tr>
-              {block.headers.map((h) => (
-                <th key={h} className="px-3 py-2.5 font-semibold text-text">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {block.rows.map((row, i) => (
-              <tr key={i} className="border-t border-border align-top">
-                {row.map((cell, j) => (
-                  <td key={j} className="px-3 py-2.5 text-secondary">
-                    {j === 0 ? (
-                      <code className="font-mono text-[13px] text-primary">{cell}</code>
-                    ) : (
-                      cell
-                    )}
-                  </td>
+      <div className="space-y-2">
+        {caption ? (
+          <div className="text-sm font-semibold text-text">{caption} :</div>
+        ) : null}
+        <div className="overflow-x-auto rounded-2xl border border-border">
+          <table className="min-w-full text-left text-sm">
+            <thead className="bg-background">
+              <tr>
+                {block.headers.map((h) => (
+                  <th key={h} className="px-3 py-2.5 font-semibold text-text">
+                    {h}
+                  </th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {block.rows.map((row, i) => (
+                <tr key={i} className="border-t border-border align-top">
+                  {row.map((cell, j) => (
+                    <td key={j} className="px-3 py-2.5 text-secondary">
+                      {j === 0 ? (
+                        <code className="font-mono text-[13px] text-primary">{cell}</code>
+                      ) : (
+                        cell
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }

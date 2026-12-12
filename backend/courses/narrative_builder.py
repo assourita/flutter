@@ -8,6 +8,8 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from courses.example_narrator import narrate_example
+
 
 def _paras(text: str) -> list[str]:
     chunks = [p.strip() for p in re.split(r"\n\s*\n|(?<=\.)\s+(?=[A-ZÀÂÄÉÈÊËÎÏÔÙÛÜÇ«])", text or "") if p.strip()]
@@ -220,66 +222,32 @@ def build_narrative(
             }
         )
 
-    # Chapitre 3 — Exemples narrés (code + résultat + décomposition)
+    # Chapitre 3 — Exemples narrés style ChatGPT (scénario → code → résultat → décortiquons)
     example_sections = []
     for idx, ex in enumerate(examples[:3], start=1):
         if not isinstance(ex, dict) or not ex.get("code"):
             continue
-        code = ex["code"]
-        result = ex.get("expected_output") or _guess_result(code)
-        blocks: list[dict[str, Any]] = []
-        if ex.get("commentary"):
-            blocks.append({"type": "prose", "text": ex["commentary"]})
-        elif ex.get("why"):
-            blocks.append({"type": "prose", "text": ex["why"]})
+        section_title = ex.get("title") or f"Exemple {idx}"
+        # Titres de section plus pédagogiques
+        if idx == 1:
+            heading = f"Exemple de référence — {title}"
         else:
-            blocks.append(
-                {
-                    "type": "prose",
-                    "text": (
-                        f"Regarde cet exemple. Lis-le une première fois sans t'arrêter aux détails, "
-                        f"puis relis-le en te demandant : que ferait le programme ligne après ligne ?"
-                    ),
-                }
-            )
-        blocks.append(
-            {
-                "type": "code",
-                "title": ex.get("title") or f"Exemple {idx}",
-                "code": code,
-                "result": result,
-            }
-        )
-        walk = ex.get("walkthrough") or []
-        if walk:
-            blocks.append(
-                {
-                    "type": "table",
-                    "headers": ["Ligne / fragment", "Ce que ça fait vraiment"],
-                    "rows": [
-                        [w.get("line", ""), w.get("explanation", "")]
-                        for w in walk
-                        if isinstance(w, dict)
-                    ],
-                }
-            )
-        blocks.append(
-            {
-                "type": "callout",
-                "variant": "remember",
-                "title": "À retenir",
-                "text": (
-                    f"Une fonction / notion comme « {title} » sert à organiser le code : "
-                    "tu dois pouvoir expliquer le rôle de chaque ligne, pas seulement la recopier."
-                    if idx == 1
-                    else "Change une valeur, prédits le nouveau résultat, puis vérifie dans le Code Lab."
-                ),
-            }
+            heading = section_title if "Variante" in section_title or "entraînement" in section_title.lower() else f"Variante {idx} — {title}"
+
+        blocks = narrate_example(
+            title=title,
+            code=ex["code"],
+            commentary=ex.get("commentary"),
+            why=ex.get("why"),
+            expected_output=ex.get("expected_output") or _guess_result(ex["code"]),
+            walkthrough=ex.get("walkthrough") if isinstance(ex.get("walkthrough"), list) else None,
+            example_title=section_title,
+            variant_index=idx,
         )
         example_sections.append(
             {
                 "id": f"3.{idx}",
-                "title": ex.get("title") or f"Exemple {idx}",
+                "title": heading,
                 "blocks": blocks,
             }
         )
@@ -287,7 +255,7 @@ def build_narrative(
         chapters.append(
             {
                 "number": "3",
-                "title": "Exemples guidés (code + résultat)",
+                "title": "Exemples expliqués",
                 "sections": example_sections,
             }
         )

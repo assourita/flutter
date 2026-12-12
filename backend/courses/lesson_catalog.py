@@ -1199,8 +1199,8 @@ def _explain_code_line(raw: str, title: str) -> str:
 
     if re.match(r"^void\s+main\s*\(", compact):
         return (
-            "Point d’entrée du programme : Dart commence toujours l’exécution ici. "
-            "Tout le reste de l’exemple est appelé depuis `main`."
+            "C’est le point d’entrée : Dart démarre toujours ici. "
+            "Tout le reste du programme est lancé depuis `main`."
         )
 
     if compact.startswith("@override"):
@@ -1284,8 +1284,8 @@ def _explain_code_line(raw: str, title: str) -> str:
         m = re.match(r"^if\s*\((.+)\)\s*\{?$", compact)
         cond = m.group(1) if m else compact[3:]
         return (
-            f"Condition : {_explain_condition(cond)}. "
-            "Si c’est vrai, le bloc suivant s’exécute ; sinon on passe à `else` / la suite."
+            f"On teste si {_explain_condition(cond)}. "
+            "Si oui, on entre dans le bloc ; sinon on enchaîne sur `else` ou la suite."
         )
 
     if compact.startswith("for "):
@@ -1335,10 +1335,10 @@ def _explain_code_line(raw: str, title: str) -> str:
 
     if compact.startswith("return "):
         value = _strip_trailing_punct(compact[len("return ") :])
-        return f"Termine la fonction et renvoie `{value}` à l’appelant."
+        return f"On renvoie `{value}` à l’appelant, et la fonction s’arrête là."
 
     if compact == "return":
-        return "Termine la fonction sans valeur de retour (`void`)."
+        return "On quitte la fonction sans renvoyer de valeur (`void`)."
 
     if compact.startswith("await "):
         expr = _strip_trailing_punct(compact[len("await ") :])
@@ -1353,7 +1353,7 @@ def _explain_code_line(raw: str, title: str) -> str:
     if "print(" in compact:
         m = re.search(r"print\((.*)\)\s*$", compact)
         arg = m.group(1) if m else "…"
-        return f"`print` {_explain_print_arg(arg)}."
+        return f"On affiche le résultat pour le vérifier : `print` {_explain_print_arg(arg)}."
 
     # Appel Navigator / runApp / etc.
     if compact.startswith("runApp("):
@@ -1407,8 +1407,8 @@ def _explain_code_line(raw: str, title: str) -> str:
     if m:
         target, op, value = m.group(1), m.group(2), _strip_trailing_punct(m.group(3))
         if op == "=":
-            return f"Assigne la valeur `{value}` à `{target}`."
-        return f"Met à jour `{target}` avec l’opérateur `{op}` et `{value}` (ex. accumulation)."
+            return f"`{target}` prend la valeur `{value}`."
+        return f"On met à jour `{target}` avec `{op}` et `{value}` (souvent une accumulation)."
 
     # ?? / ?. 
     if "??" in compact:
@@ -1431,8 +1431,8 @@ def _explain_code_line(raw: str, title: str) -> str:
     if m:
         callee, args = m.group(1), m.group(2).strip()
         if args:
-            return f"Appelle `{callee}` avec les arguments `{args}` et exécute son comportement."
-        return f"Appelle `{callee}()` : exécute la fonction / méthode sans argument."
+            return f"On appelle `{callee}` avec `{args}` : c’est ici que le comportement se déclenche."
+        return f"On appelle `{callee}()` sans argument : la fonction / méthode s’exécute."
 
     # children: [...]
     if compact.startswith("children:"):
@@ -1448,11 +1448,11 @@ def _explain_code_line(raw: str, title: str) -> str:
         )
 
     if compact in {")", ")", ");", "},", "]", "],"}:
-        return "Ferme la structure ouverte plus haut (appel, liste ou widget)."
+        return "On ferme ici le bloc ouvert plus haut (appel, liste ou widget)."
 
     return (
-        f"Instruction de l’exemple « {title} » : `{compact}`. "
-        "À l’oral, dis en une phrase ce qu’elle change dans le programme."
+        f"Ici, `{compact}` fait avancer l’exemple sur « {title} ». "
+        "Dis à voix haute ce qui changerait si tu retirais cette ligne."
     )
 
 
