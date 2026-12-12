@@ -4,6 +4,12 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Clock3, Search, Target } from "lucide-react";
 import { AppHeader } from "@/layouts/AppHeader";
 import { usePageChrome } from "@/hooks/usePageChrome";
+import {
+  FilterChip,
+  MobileFilterBar,
+  PageShell,
+  PageSplit,
+} from "@/components/layout/PageShell";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,7 +24,6 @@ interface Quiz {
   questions_count: number;
   passing_score: number;
   duration_minutes?: number;
-  lesson?: number;
 }
 
 type DurationFilter = "all" | "short" | "medium" | "long";
@@ -66,117 +71,134 @@ export function QuizzesPage() {
     };
   }, [query.data]);
 
+  const sidebar = (
+    <>
+      <Card className="shrink-0 p-4">
+        <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+          Recherche
+        </div>
+        <label className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
+          <Search size={15} className="shrink-0 text-secondary" />
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Titre, thème…"
+            className="w-full bg-transparent text-sm outline-none"
+          />
+        </label>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-center">
+          <div className="rounded-xl bg-background px-2 py-2">
+            <div className="text-lg font-semibold">{counts.all}</div>
+            <div className="text-[11px] text-secondary">Quiz</div>
+          </div>
+          <div className="rounded-xl bg-background px-2 py-2">
+            <div className="text-lg font-semibold">{counts.questions}</div>
+            <div className="text-[11px] text-secondary">Questions</div>
+          </div>
+        </div>
+      </Card>
+
+      <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+        <div className="shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">
+          Durée
+        </div>
+        <div className="mt-3 space-y-1.5">
+          {(
+            [
+              ["all", "Tous", counts.all],
+              ["short", "≤ 12 min", counts.short],
+              ["medium", "13–20 min", counts.medium],
+              ["long", "> 20 min", counts.long],
+            ] as const
+          ).map(([id, label, count]) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setDuration(id)}
+              className={cn(
+                "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition",
+                duration === id
+                  ? "bg-primary text-white"
+                  : "text-secondary hover:bg-background hover:text-text",
+              )}
+            >
+              <span>{label}</span>
+              <span className={cn("text-xs", duration === id ? "text-white/80" : "text-secondary")}>
+                {count}
+              </span>
+            </button>
+          ))}
+        </div>
+      </Card>
+    </>
+  );
+
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <PageShell>
       <AppHeader
         title="Quiz"
         subtitle="Valide ta compréhension leçon par leçon"
         onMenuClick={openMobileNav}
       />
 
-      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
-          <Card className="shrink-0 p-4">
-            <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
-              Recherche
-            </div>
-            <label className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-background px-3 py-2">
-              <Search size={15} className="shrink-0 text-secondary" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Titre, thème…"
-                className="w-full bg-transparent text-sm outline-none"
-              />
-            </label>
-            <div className="mt-3 grid grid-cols-2 gap-2 text-center">
-              <div className="rounded-xl bg-background px-2 py-2">
-                <div className="text-lg font-semibold">{counts.all}</div>
-                <div className="text-[11px] text-secondary">Quiz</div>
-              </div>
-              <div className="rounded-xl bg-background px-2 py-2">
-                <div className="text-lg font-semibold">{counts.questions}</div>
-                <div className="text-[11px] text-secondary">Questions</div>
-              </div>
-            </div>
-          </Card>
+      <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 lg:hidden">
+        <Search size={16} className="shrink-0 text-secondary" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Rechercher un quiz…"
+          className="w-full bg-transparent text-sm outline-none"
+        />
+      </label>
 
-          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
-            <div className="shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">
-              Durée
-            </div>
-            <div className="mt-3 space-y-1.5">
-              {(
-                [
-                  ["all", "Tous", counts.all],
-                  ["short", "≤ 12 min", counts.short],
-                  ["medium", "13–20 min", counts.medium],
-                  ["long", "> 20 min", counts.long],
-                ] as const
-              ).map(([id, label, count]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setDuration(id)}
-                  className={cn(
-                    "flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm transition",
-                    duration === id
-                      ? "bg-primary text-white"
-                      : "text-secondary hover:bg-background hover:text-text",
-                  )}
-                >
-                  <span>{label}</span>
-                  <span className={cn("text-xs", duration === id ? "text-white/80" : "text-secondary")}>
-                    {count}
-                  </span>
-                </button>
-              ))}
-            </div>
-          </Card>
-        </aside>
+      <MobileFilterBar>
+        {(
+          [
+            ["all", "Tous"],
+            ["short", "Courts"],
+            ["medium", "Moyens"],
+            ["long", "Longs"],
+          ] as const
+        ).map(([id, label]) => (
+          <FilterChip key={id} active={duration === id} onClick={() => setDuration(id)}>
+            {label}
+          </FilterChip>
+        ))}
+      </MobileFilterBar>
 
-        <Card className="flex min-h-0 flex-col overflow-hidden p-4">
-          <div className="flex shrink-0 items-center justify-between border-b border-border pb-3">
-            <div>
-              <div className="text-sm font-semibold">{filtered.length} quiz</div>
-              <p className="mt-0.5 text-xs text-secondary">
-                QCM, vrai/faux, prédiction et détection d’erreurs
-              </p>
-            </div>
-          </div>
+      <PageSplit sidebar={sidebar}>
+        <Card className="flex min-h-0 flex-col p-3 sm:p-4 lg:overflow-hidden">
+          <div className="mb-3 shrink-0 text-sm font-semibold">{filtered.length} quiz</div>
 
           {query.isLoading ? (
-            <div className="mt-4 space-y-3">
-              <Skeleton className="h-24" />
+            <div className="space-y-3">
               <Skeleton className="h-24" />
               <Skeleton className="h-24" />
             </div>
           ) : null}
 
           {!query.isLoading && filtered.length === 0 ? (
-            <div className="flex flex-1 items-center justify-center">
-              <EmptyState
-                title="Aucun quiz"
-                description="Modifie les filtres ou relance le seed du curriculum."
-              />
-            </div>
+            <EmptyState
+              title="Aucun quiz"
+              description="Modifie les filtres ou relance le seed du curriculum."
+            />
           ) : null}
 
           {!query.isLoading && filtered.length > 0 ? (
-            <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
+            <div className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:pr-1">
               {filtered.map((quiz) => (
                 <Link
                   key={quiz.id}
                   to={`/quizzes/${quiz.id}`}
-                  className="group flex items-start gap-3 rounded-2xl border border-border bg-background px-4 py-3 transition hover:border-primary hover:bg-primary-soft/40"
+                  className="group flex items-start gap-3 rounded-2xl border border-border bg-background px-3 py-3 transition hover:border-primary active:bg-primary-soft/40 sm:px-4"
                 >
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge tone="primary">{quiz.questions_count} questions</Badge>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Badge tone="primary">{quiz.questions_count} Q</Badge>
                       <Badge tone="neutral">
                         <span className="inline-flex items-center gap-1">
                           <Target size={11} />
-                          Seuil {quiz.passing_score}%
+                          {quiz.passing_score}%
                         </span>
                       </Badge>
                       {quiz.duration_minutes ? (
@@ -195,16 +217,13 @@ export function QuizzesPage() {
                       {quiz.description}
                     </p>
                   </div>
-                  <div className="mt-1 flex shrink-0 items-center gap-1 text-xs font-medium text-primary opacity-70 transition group-hover:opacity-100">
-                    Commencer
-                    <ArrowRight size={14} />
-                  </div>
+                  <ArrowRight size={16} className="mt-1 shrink-0 text-primary opacity-60" />
                 </Link>
               ))}
             </div>
           ) : null}
         </Card>
-      </div>
-    </div>
+      </PageSplit>
+    </PageShell>
   );
 }

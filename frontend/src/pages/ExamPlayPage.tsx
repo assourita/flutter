@@ -137,7 +137,7 @@ export function ExamPlayPage() {
     const toReview: string[] = result.analysis?.skills_to_review || [];
 
     return (
-      <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+      <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
         <AppHeader title="Résultats de l’examen" onMenuClick={openMobileNav} />
 
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -237,7 +237,7 @@ export function ExamPlayPage() {
 
   if (!attemptId) {
     return (
-      <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+      <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
         <AppHeader
           title={examQuery.data?.title || "Examen blanc"}
           subtitle="Briefing avant démarrage"
@@ -341,7 +341,7 @@ export function ExamPlayPage() {
   }
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
       <AppHeader
         title={meta?.title || "Examen en cours"}
         subtitle={`${answeredCount}/${questions.length} répondues`}
@@ -349,7 +349,48 @@ export function ExamPlayPage() {
       />
 
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <div className="space-y-2 lg:hidden">
+          <div
+            className={cn(
+              "rounded-xl px-3 py-2 text-center",
+              urgent ? "bg-[#FDECEC] text-error" : "bg-surface text-text border border-border",
+            )}
+          >
+            <div className="text-[11px] font-semibold uppercase tracking-wide opacity-70">
+              Temps restant
+            </div>
+            <div className="font-mono text-xl font-semibold tabular-nums">
+              {mm}:{String(ss).padStart(2, "0")}
+            </div>
+          </div>
+          <ProgressBar value={progress} />
+          <div className="flex gap-1.5 overflow-x-auto pb-1">
+            {questions.map((q, i) => {
+              const answered =
+                answers[q.id] !== undefined && String(answers[q.id]).trim() !== "";
+              const active = i === index;
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setIndex(i)}
+                  className={cn(
+                    "h-9 w-9 shrink-0 rounded-lg text-xs font-medium",
+                    active
+                      ? "bg-primary text-white"
+                      : answered
+                        ? "bg-primary-soft text-primary"
+                        : "bg-background text-secondary",
+                  )}
+                >
+                  {i + 1}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <aside className="hidden min-h-0 flex-col gap-3 overflow-hidden lg:flex">
           <Card className="shrink-0 p-4">
             <div
               className={cn(

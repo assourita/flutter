@@ -149,7 +149,7 @@ export function ExerciseDetailPage() {
   const hints = query.data?.hints || [];
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
       <AppHeader
         title={query.data?.title || "Exercice"}
         subtitle={query.data?.lesson_title}
@@ -165,8 +165,8 @@ export function ExerciseDetailPage() {
 
       {!query.isLoading && query.data ? (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
-          <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
-            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+          <aside className="min-h-0 lg:flex lg:flex-col lg:gap-3 lg:overflow-hidden">
+            <Card className="flex max-h-[40vh] flex-col overflow-hidden p-3 sm:p-4 lg:max-h-none lg:min-h-0 lg:flex-1">
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Link
                   to="/exercises"
@@ -294,9 +294,9 @@ export function ExerciseDetailPage() {
             </Card>
           </aside>
 
-          <Card className="flex min-h-0 flex-col overflow-hidden p-4">
+          <Card className="flex min-h-0 flex-col overflow-hidden p-3 sm:p-4">
             <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border pb-3">
-              <Button onClick={() => submitMutation.mutate(false)} disabled={busy}>
+              <Button onClick={() => submitMutation.mutate(false)} disabled={busy} className="flex-1 sm:flex-none">
                 <Send size={16} />
                 {busy ? "Correction…" : "Soumettre"}
               </Button>
@@ -304,11 +304,12 @@ export function ExerciseDetailPage() {
                 variant="secondary"
                 onClick={() => submitMutation.mutate(true)}
                 disabled={busy}
+                size="sm"
               >
                 <Eye size={16} />
-                Voir la correction
+                <span className="hidden sm:inline">Correction</span>
               </Button>
-              <Button variant="secondary" onClick={resetStarter} disabled={busy}>
+              <Button variant="secondary" onClick={resetStarter} disabled={busy} size="sm" className="hidden sm:inline-flex">
                 <RotateCcw size={16} />
                 Reset
               </Button>
@@ -316,22 +317,22 @@ export function ExerciseDetailPage() {
                 <Badge tone={passed ? "success" : "warning"} className="ml-auto">
                   {passed ? (
                     <span className="inline-flex items-center gap-1">
-                      <CheckCircle2 size={12} /> {score}% · Réussi
+                      <CheckCircle2 size={12} /> {score}%
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1">
-                      <XCircle size={12} /> {score}% · À reprendre
+                      <XCircle size={12} /> {score}%
                     </span>
                   )}
                 </Badge>
               ) : (
-                <Badge tone="neutral" className="ml-auto">
+                <Badge tone="neutral" className="ml-auto hidden sm:inline-flex">
                   Prêt
                 </Badge>
               )}
             </div>
 
-            <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-2xl border border-border">
+            <div className="mt-3 h-[38vh] min-h-[200px] overflow-hidden rounded-2xl border border-border lg:h-auto lg:min-h-0 lg:flex-1">
               <Editor
                 height="100%"
                 defaultLanguage="dart"
@@ -340,12 +341,13 @@ export function ExerciseDetailPage() {
                 onChange={(value) => setCode(value || "")}
                 options={{
                   fontFamily: "JetBrains Mono, Menlo, monospace",
-                  fontSize: 14,
+                  fontSize: 13,
                   minimap: { enabled: false },
                   automaticLayout: true,
                   tabSize: 2,
                   scrollBeyondLastLine: false,
                   padding: { top: 12 },
+                  wordWrap: "on",
                 }}
               />
             </div>

@@ -104,13 +104,13 @@ export function DashboardPage() {
       ) : (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.7fr)_340px]">
           <div className="space-y-5">
-            <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-[#4F67E8] via-[#5266D5] to-[#3548A9] p-6 text-white shadow-[0_20px_40px_rgba(82,102,213,0.28)]">
+            <Card className="relative overflow-hidden border-0 bg-gradient-to-br from-[#4F67E8] via-[#5266D5] to-[#3548A9] p-4 text-white shadow-[0_20px_40px_rgba(82,102,213,0.28)] sm:p-6">
               <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10" />
               <div className="absolute right-16 -bottom-12 h-32 w-32 rounded-full bg-white/10" />
               <Badge className="bg-white/15 text-white">
                 Module {resume?.module_order ?? 1} · {resume?.module_title ?? "Parcours Flutter"}
               </Badge>
-              <h2 className="relative mt-4 max-w-2xl text-3xl font-semibold leading-tight">
+              <h2 className="relative mt-4 max-w-2xl text-xl font-semibold leading-tight sm:text-3xl">
                 {resume
                   ? `Leçon ${resume.order} : ${resume.title}`
                   : "Commence ton parcours Dart & Flutter"}

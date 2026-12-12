@@ -102,7 +102,7 @@ export function QuizPlayPage() {
     const correctCount = details.filter((d) => d.correct).length;
 
     return (
-      <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+      <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
         <AppHeader title="Résultats du quiz" onMenuClick={openMobileNav} />
 
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
@@ -173,7 +173,7 @@ export function QuizPlayPage() {
   }
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
       <AppHeader
         title={query.data?.title || "Quiz"}
         subtitle={`${answeredCount}/${questions.length || 0} répondues`}
@@ -187,7 +187,46 @@ export function QuizPlayPage() {
         </div>
       ) : (
         <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[220px_minmax(0,1fr)]">
-          <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+          <div className="space-y-2 lg:hidden">
+            <div className="flex items-center justify-between gap-2">
+              <Link
+                to="/quizzes"
+                className="inline-flex items-center gap-1 text-xs font-medium text-secondary"
+              >
+                <ArrowLeft size={14} />
+                Quiz
+              </Link>
+              <span className="text-xs text-secondary">
+                {Math.min(index + 1, questions.length || 1)}/{questions.length || 0}
+              </span>
+            </div>
+            <ProgressBar value={progress} />
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {questions.map((q, i) => {
+                const answered = answers[String(q.id)] !== undefined;
+                const active = i === index;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setIndex(i)}
+                    className={cn(
+                      "h-9 w-9 shrink-0 rounded-lg text-xs font-medium",
+                      active
+                        ? "bg-primary text-white"
+                        : answered
+                          ? "bg-primary-soft text-primary"
+                          : "bg-background text-secondary",
+                    )}
+                  >
+                    {i + 1}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <aside className="hidden min-h-0 flex-col gap-3 overflow-hidden lg:flex">
             <Card className="shrink-0 p-4">
               <Link
                 to="/quizzes"

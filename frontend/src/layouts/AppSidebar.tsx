@@ -34,7 +34,7 @@ export function AppSidebar({ onNavigate }: { onNavigate?: () => void }) {
     "FL";
 
   return (
-    <aside className="flex h-full w-[268px] flex-col bg-sidebar px-4 py-5 text-white">
+    <aside className="flex h-full w-full flex-col bg-sidebar px-4 py-5 text-white md:w-[268px]">
       <div className="mb-7 px-2">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary text-sm font-bold">

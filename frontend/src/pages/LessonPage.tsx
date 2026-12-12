@@ -10,12 +10,14 @@ import {
   ClipboardList,
   HelpCircle,
   ListChecks,
+  Menu,
   Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { usePageChrome } from "@/hooks/usePageChrome";
 import { api } from "@/services/api";
 import type { Lesson } from "@/types";
 import { cn } from "@/utils/cn";
@@ -72,6 +74,7 @@ function Section({
 export function LessonPage() {
   const { lessonId } = useParams();
   const queryClient = useQueryClient();
+  const { openMobileNav } = usePageChrome();
   const [message, setMessage] = useState("");
   const [chat, setChat] = useState<Array<{ role: string; content: string }>>([]);
   const [teacherOpen, setTeacherOpen] = useState(false);
@@ -340,25 +343,39 @@ export function LessonPage() {
   );
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] gap-4 overflow-hidden">
-      {/* Navigation fixe à gauche — ne défile pas avec la leçon */}
-      <aside className="hidden h-full w-[240px] shrink-0 md:block lg:w-[260px]">
+    <div className="animate-fade-up flex min-h-0 gap-4 lg:h-[calc(100dvh-2.5rem)] lg:overflow-hidden">
+      {/* Navigation fixe à gauche — desktop */}
+      <aside className="hidden h-full w-[240px] shrink-0 lg:block lg:w-[260px]">
         {courseNav}
       </aside>
 
-      <div className="min-w-0 flex-1 space-y-4 overflow-y-auto pb-6 pr-1">
-        {/* Navigation compacte mobile */}
-        <Card className="p-3 md:hidden">
-          <div className="text-xs font-semibold text-primary">
+      <div className="min-w-0 flex-1 space-y-3 overflow-y-auto pb-8 pr-0 sm:space-y-4 sm:pr-1">
+        <div className="flex items-center gap-2 lg:hidden">
+          <button
+            type="button"
+            onClick={openMobileNav}
+            className="rounded-xl border border-border bg-surface p-2.5 text-secondary"
+            aria-label="Ouvrir le menu"
+          >
+            <Menu size={20} />
+          </button>
+          <div className="min-w-0 text-sm font-medium text-text truncate">
+            {lesson.title}
+          </div>
+        </div>
+
+        {/* Navigation compacte mobile / tablette */}
+        <Card className="p-3 lg:hidden">
+          <div className="line-clamp-1 text-xs font-semibold text-primary">
             Module {lesson.module_order} · {lesson.module_title}
           </div>
-          <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {moduleLessons.map((item) => (
               <Link
                 key={item.id}
                 to={`/learn/${item.id}`}
                 className={cn(
-                  "shrink-0 rounded-full px-3 py-1.5 text-xs",
+                  "max-w-[10rem] shrink-0 truncate rounded-full px-3 py-1.5 text-xs",
                   item.id === lesson.id
                     ? "bg-primary text-white"
                     : "bg-background text-secondary",
@@ -368,13 +385,24 @@ export function LessonPage() {
               </Link>
             ))}
           </div>
+          <div className="mt-2 flex gap-2 overflow-x-auto pb-0.5">
+            {toc.slice(0, 6).map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className="shrink-0 rounded-full border border-border bg-surface px-2.5 py-1 text-[11px] text-secondary"
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
         </Card>
 
-        <Card>
+        <Card className="p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
+          <div className="min-w-0">
             <Badge>Leçon {lesson.order}</Badge>
-            <h1 className="mt-3 text-2xl font-semibold">{lesson.title}</h1>
+            <h1 className="mt-3 text-xl font-semibold sm:text-2xl">{lesson.title}</h1>
             <p className="mt-2 text-sm text-secondary">{lesson.summary}</p>
           </div>
           <Button

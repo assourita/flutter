@@ -35,6 +35,14 @@ body {
   color: var(--color-text);
   background: var(--color-background);
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Meilleure zone tactile sur mobile */
+button,
+a,
+[role="button"] {
+  touch-action: manipulation;
 }
 
 code,

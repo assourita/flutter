@@ -220,15 +220,33 @@ export function CodeLabPage() {
     correctMutation.isPending;
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
       <AppHeader
         title="Code Lab"
         subtitle="Écris · exécute · corrige ton Dart"
         onMenuClick={openMobileNav}
       />
 
+      <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
+        {(templatesQuery.data || []).slice(0, 8).map((template) => (
+          <button
+            key={template.id}
+            type="button"
+            onClick={() => loadTemplate(template)}
+            className={cn(
+              "shrink-0 rounded-full border px-3 py-1.5 text-xs",
+              selectedTemplateId === template.id
+                ? "border-primary bg-primary text-white"
+                : "border-border bg-surface text-secondary",
+            )}
+          >
+            {template.title}
+          </button>
+        ))}
+      </div>
+
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <aside className="hidden min-h-0 flex-col gap-3 overflow-hidden lg:flex">
           <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
             <div className="shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">
               Modèles
@@ -286,41 +304,40 @@ export function CodeLabPage() {
           </Card>
         </aside>
 
-        <Card className="flex min-h-0 flex-col overflow-hidden p-4">
+        <Card className="flex min-h-0 flex-col overflow-hidden p-3 sm:p-4">
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border pb-3">
             <input
-              className="min-w-[140px] flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none ring-primary focus:ring-2"
+              className="min-w-0 flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none ring-primary focus:ring-2"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Nom du fichier"
             />
-            <Button onClick={() => runMutation.mutate()} disabled={busy}>
+            <Button onClick={() => runMutation.mutate()} disabled={busy} className="flex-1 sm:flex-none">
               <Play size={16} />
               {runMutation.isPending ? "..." : "Exécuter"}
             </Button>
-            <Button variant="secondary" onClick={() => saveMutation.mutate()} disabled={busy}>
+            <Button variant="secondary" onClick={() => saveMutation.mutate()} disabled={busy} className="hidden sm:inline-flex">
               <Save size={16} />
               Sauver
             </Button>
-            <Button variant="secondary" onClick={resetLab} disabled={busy}>
+            <Button variant="secondary" onClick={resetLab} disabled={busy} className="hidden sm:inline-flex">
               <RotateCcw size={16} />
               Reset
             </Button>
-            <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
-            <Button variant="soft" onClick={() => explainMutation.mutate()} disabled={busy}>
+            <Button variant="soft" onClick={() => explainMutation.mutate()} disabled={busy} size="sm">
               <Sparkles size={16} />
-              Expliquer
+              <span className="hidden xs:inline">Expliquer</span>
             </Button>
-            <Button variant="soft" onClick={() => correctMutation.mutate()} disabled={busy}>
+            <Button variant="soft" onClick={() => correctMutation.mutate()} disabled={busy} size="sm">
               <Wand2 size={16} />
-              Corriger
+              <span className="hidden sm:inline">Corriger</span>
             </Button>
-            <Badge tone="neutral" className="ml-auto">
+            <Badge tone="neutral" className="ml-auto hidden sm:inline-flex">
               {status}
             </Badge>
           </div>
 
-          <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-2xl border border-border">
+          <div className="mt-3 h-[42vh] min-h-[220px] overflow-hidden rounded-2xl border border-border lg:h-auto lg:min-h-0 lg:flex-1">
             <Editor
               height="100%"
               defaultLanguage="dart"
@@ -329,12 +346,13 @@ export function CodeLabPage() {
               onChange={(value) => setCode(value || "")}
               options={{
                 fontFamily: "JetBrains Mono, Menlo, monospace",
-                fontSize: 14,
+                fontSize: 13,
                 minimap: { enabled: false },
                 automaticLayout: true,
                 tabSize: 2,
                 scrollBeyondLastLine: false,
                 padding: { top: 12 },
+                wordWrap: "on",
               }}
             />
           </div>

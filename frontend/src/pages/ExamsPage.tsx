@@ -71,15 +71,53 @@ export function ExamsPage() {
   }, [query.data, search, selectedSkill]);
 
   return (
-    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
+    <div className="animate-fade-up flex min-h-0 lg:h-[calc(100dvh-2.5rem)] flex-col gap-4 lg:overflow-hidden">
       <AppHeader
         title="Examens blancs"
         subtitle="Simule les conditions de l’épreuve du 14 décembre"
         onMenuClick={openMobileNav}
       />
 
+      <label className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2.5 lg:hidden">
+        <Search size={16} className="shrink-0 text-secondary" />
+        <input
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Rechercher un examen…"
+          className="w-full bg-transparent text-sm outline-none"
+        />
+      </label>
+
+      <div className="flex gap-2 overflow-x-auto pb-1 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setSelectedSkill("all")}
+          className={cn(
+            "shrink-0 rounded-full px-3 py-1.5 text-sm",
+            selectedSkill === "all" ? "bg-primary text-white" : "border border-border bg-surface text-secondary",
+          )}
+        >
+          Tous
+        </button>
+        {skills.slice(0, 8).map((skill) => (
+          <button
+            key={skill}
+            type="button"
+            onClick={() => setSelectedSkill(skill)}
+            className={cn(
+              "shrink-0 rounded-full px-3 py-1.5 text-sm",
+              selectedSkill === skill
+                ? "bg-primary text-white"
+                : "border border-border bg-surface text-secondary",
+            )}
+          >
+            {skill}
+          </button>
+        ))}
+      </div>
+
       <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+        <aside className="hidden min-h-0 flex-col gap-3 overflow-hidden lg:flex">
           <Card className="shrink-0 p-4">
             <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
               Recherche
