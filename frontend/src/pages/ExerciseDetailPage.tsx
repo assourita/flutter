@@ -2,12 +2,23 @@ import Editor from "@monaco-editor/react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  Lightbulb,
+  RotateCcw,
+  Send,
+  XCircle,
+} from "lucide-react";
 import { AppHeader } from "@/layouts/AppHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { usePageChrome } from "@/hooks/usePageChrome";
 import { api } from "@/services/api";
+import { cn } from "@/utils/cn";
 
 type TestResult = {
   id?: string;
@@ -15,21 +26,65 @@ type TestResult = {
   passed: boolean;
 };
 
+type ResultTab = "tests" | "feedback" | "correction";
+
+type ExerciseDetail = {
+  id: number;
+  title: string;
+  lesson: number;
+  lesson_title: string;
+  statement: string;
+  objective?: string;
+  instructions?: string;
+  example?: string;
+  constraints?: string;
+  expected_behavior?: string;
+  starter_code?: string;
+  difficulty?: string;
+  exercise_type?: string;
+  is_guided?: boolean;
+  hints?: string[];
+};
+
+const difficultyLabel: Record<string, string> = {
+  beginner: "Débutant",
+  intermediate: "Intermédiaire",
+  advanced: "Avancé",
+  exam: "Examen",
+};
+
+const typeLabel: Record<string, string> = {
+  complete: "Compléter",
+  fix: "Corriger",
+  find_bug: "Trouver le bug",
+  predict: "Prédire",
+  write_function: "Fonction",
+  write_class: "Classe",
+  collection: "Collection",
+  build: "Construire",
+  analyze: "Analyser",
+};
+
+const DEFAULT_STARTER = "void main() {\n  // ton code ici\n}\n";
+
 export function ExerciseDetailPage() {
   const { exerciseId } = useParams();
   const { openMobileNav } = usePageChrome();
-  const [code, setCode] = useState("void main() {\n  // ton code ici\n}\n");
+  const [code, setCode] = useState(DEFAULT_STARTER);
   const [feedback, setFeedback] = useState("");
   const [hint, setHint] = useState("");
   const [tests, setTests] = useState<TestResult[]>([]);
   const [score, setScore] = useState<number | null>(null);
   const [passed, setPassed] = useState(false);
   const [correction, setCorrection] = useState("");
+  const [activeTab, setActiveTab] = useState<ResultTab>("tests");
+  const [hintsOpen, setHintsOpen] = useState(false);
+  const [visibleHints, setVisibleHints] = useState(0);
 
   const query = useQuery({
     queryKey: ["exercise", exerciseId],
     queryFn: async () => {
-      const { data } = await api.get(`/exercises/${exerciseId}/`);
+      const { data } = await api.get<ExerciseDetail>(`/exercises/${exerciseId}/`);
       return data;
     },
     enabled: Boolean(exerciseId),
@@ -39,127 +94,335 @@ export function ExerciseDetailPage() {
     if (query.data?.starter_code) {
       setCode(query.data.starter_code);
     }
-  }, [query.data?.starter_code]);
+    setFeedback("");
+    setHint("");
+    setTests([]);
+    setScore(null);
+    setPassed(false);
+    setCorrection("");
+    setActiveTab("tests");
+    setHintsOpen(false);
+    setVisibleHints(0);
+  }, [query.data?.id, query.data?.starter_code]);
 
   const submitMutation = useMutation({
     mutationFn: async (reveal: boolean) => {
       const { data } = await api.post(`/exercises/${exerciseId}/submit/`, { code, reveal });
       return data;
     },
-    onSuccess: (data) => {
+    onSuccess: (data, reveal) => {
       setFeedback(data.feedback || "Tentative enregistrée.");
       setHint(data.hint || "");
       setTests(data.tests || data.result?.tests || []);
       setScore(data.score ?? null);
       setPassed(Boolean(data.passed));
       setCorrection(data.correction || "");
+      if (reveal && data.correction) {
+        setActiveTab("correction");
+      } else if ((data.tests || data.result?.tests || []).length > 0) {
+        setActiveTab("tests");
+      } else {
+        setActiveTab("feedback");
+      }
     },
   });
 
+  function resetStarter() {
+    setCode(query.data?.starter_code || DEFAULT_STARTER);
+    setFeedback("");
+    setHint("");
+    setTests([]);
+    setScore(null);
+    setPassed(false);
+    setCorrection("");
+    setActiveTab("tests");
+  }
+
+  function revealNextHint() {
+    const total = query.data?.hints?.length ?? 0;
+    if (!total) return;
+    setHintsOpen(true);
+    setVisibleHints((n) => Math.min(total, n + 1));
+  }
+
+  const busy = submitMutation.isPending;
+  const hints = query.data?.hints || [];
+
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
       <AppHeader
         title={query.data?.title || "Exercice"}
         subtitle={query.data?.lesson_title}
         onMenuClick={openMobileNav}
       />
 
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card>
-          <div className="flex flex-wrap gap-2">
-            <Badge>{query.data?.difficulty || "beginner"}</Badge>
-            {query.data?.is_guided ? <Badge tone="warning">Guidé</Badge> : null}
-          </div>
-          <h3 className="mt-4 font-semibold">Énoncé</h3>
-          <p className="mt-3 text-sm leading-6 text-secondary">{query.data?.statement}</p>
-          {query.data?.objective ? (
-            <p className="mt-3 text-sm text-secondary">
-              <span className="font-medium text-text">Objectif : </span>
-              {query.data.objective}
-            </p>
-          ) : null}
-          {query.data?.instructions ? (
-            <p className="mt-3 text-sm leading-6 text-secondary">{query.data.instructions}</p>
-          ) : null}
-          {query.data?.example ? (
-            <div className="mt-4 rounded-2xl bg-background px-4 py-3 text-sm text-secondary">
-              <span className="font-medium text-text">Exemple attendu : </span>
-              {query.data.example}
-            </div>
-          ) : null}
-          {(query.data?.hints || []).length > 0 ? (
-            <div className="mt-4">
-              <div className="text-sm font-semibold">Indices disponibles</div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-secondary">
-                {query.data.hints.map((item: string) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-          <Link to="/code-lab" className="mt-5 inline-block text-sm text-primary">
-            Ouvrir aussi dans le Code Lab
-          </Link>
-        </Card>
+      {query.isLoading ? (
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <Skeleton className="h-full" />
+          <Skeleton className="h-full" />
+        </div>
+      ) : null}
 
-        <Card>
-          <Editor
-            height="320px"
-            defaultLanguage="dart"
-            theme="vs-dark"
-            value={code}
-            onChange={(value) => setCode(value || "")}
-            options={{ fontFamily: "JetBrains Mono", fontSize: 14, minimap: { enabled: false } }}
-          />
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={() => submitMutation.mutate(false)} disabled={submitMutation.isPending}>
-              {submitMutation.isPending ? "Correction..." : "Soumettre"}
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => submitMutation.mutate(true)}
-              disabled={submitMutation.isPending}
-            >
-              Voir la correction
-            </Button>
-          </div>
-
-          {score !== null ? (
-            <div className="mt-4 rounded-2xl bg-background px-4 py-3 text-sm">
-              Score automatique : <span className="font-semibold">{score}%</span>{" "}
-              {passed ? <Badge tone="success">Réussi</Badge> : <Badge tone="warning">À reprendre</Badge>}
-            </div>
-          ) : null}
-
-          {feedback ? <p className="mt-3 text-sm leading-6 text-secondary">{feedback}</p> : null}
-          {hint ? (
-            <p className="mt-2 rounded-xl bg-[#FFF6E5] px-3 py-2 text-sm text-[#8A5A10]">Indice : {hint}</p>
-          ) : null}
-
-          {tests.length > 0 ? (
-            <div className="mt-4 space-y-2">
-              {tests.map((test) => (
-                <div
-                  key={`${test.id}-${test.label}`}
-                  className="flex items-center justify-between rounded-xl border border-border px-3 py-2 text-sm"
+      {!query.isLoading && query.data ? (
+        <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+            <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Link
+                  to="/exercises"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-secondary hover:text-primary"
                 >
-                  <span>{test.label}</span>
-                  <Badge tone={test.passed ? "success" : "error"}>{test.passed ? "OK" : "KO"}</Badge>
-                </div>
-              ))}
-            </div>
-          ) : null}
+                  <ArrowLeft size={14} />
+                  Liste
+                </Link>
+                <div className="mx-1 h-4 w-px bg-border" />
+                <Badge>
+                  {difficultyLabel[query.data.difficulty || ""] || query.data.difficulty}
+                </Badge>
+                {query.data.exercise_type ? (
+                  <Badge tone="neutral">
+                    {typeLabel[query.data.exercise_type] || query.data.exercise_type}
+                  </Badge>
+                ) : null}
+                {query.data.is_guided ? <Badge tone="warning">Guidé</Badge> : null}
+              </div>
 
-          {correction ? (
-            <div className="mt-4">
-              <div className="text-sm font-semibold">Correction</div>
-              <pre className="mt-2 overflow-x-auto rounded-2xl bg-[#1E2235] p-4 text-sm text-[#E8ECFF] font-mono">
-                {correction}
-              </pre>
+              <div className="mt-4 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+                <section>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                    Énoncé
+                  </div>
+                  <p className="mt-2 text-sm leading-6 text-text">{query.data.statement}</p>
+                </section>
+
+                {query.data.objective ? (
+                  <section>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                      Objectif
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-secondary">{query.data.objective}</p>
+                  </section>
+                ) : null}
+
+                {query.data.instructions ? (
+                  <section>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                      Consignes
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-secondary">{query.data.instructions}</p>
+                  </section>
+                ) : null}
+
+                {query.data.example ? (
+                  <section className="rounded-xl bg-background px-3 py-2.5">
+                    <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                      Exemple
+                    </div>
+                    <p className="mt-1.5 font-mono text-sm text-text">{query.data.example}</p>
+                  </section>
+                ) : null}
+
+                {query.data.constraints ? (
+                  <section>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                      Contraintes
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-secondary">{query.data.constraints}</p>
+                  </section>
+                ) : null}
+
+                {query.data.expected_behavior ? (
+                  <section>
+                    <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                      Comportement attendu
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-secondary">
+                      {query.data.expected_behavior}
+                    </p>
+                  </section>
+                ) : null}
+
+                {hints.length > 0 ? (
+                  <section className="rounded-xl border border-border px-3 py-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-secondary">
+                        <Lightbulb size={13} />
+                        Indices
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="soft"
+                        onClick={revealNextHint}
+                        disabled={visibleHints >= hints.length}
+                      >
+                        {visibleHints === 0
+                          ? "Afficher"
+                          : visibleHints >= hints.length
+                            ? "Tous vus"
+                            : "Suivant"}
+                      </Button>
+                    </div>
+                    {hintsOpen && visibleHints > 0 ? (
+                      <ul className="mt-3 space-y-2">
+                        {hints.slice(0, visibleHints).map((item) => (
+                          <li
+                            key={item}
+                            className="rounded-lg bg-[#FFF6E5] px-3 py-2 text-sm text-[#8A5A10]"
+                          >
+                            {item}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-xs text-secondary">
+                        {hints.length} indice{hints.length > 1 ? "s" : ""} disponible
+                        {hints.length > 1 ? "s" : ""} — révèle-les un par un.
+                      </p>
+                    )}
+                  </section>
+                ) : null}
+              </div>
+
+              <div className="mt-3 shrink-0 border-t border-border pt-3">
+                <Link
+                  to="/code-lab"
+                  className="text-xs font-medium text-primary hover:underline"
+                >
+                  Ouvrir aussi dans le Code Lab →
+                </Link>
+              </div>
+            </Card>
+          </aside>
+
+          <Card className="flex min-h-0 flex-col overflow-hidden p-4">
+            <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border pb-3">
+              <Button onClick={() => submitMutation.mutate(false)} disabled={busy}>
+                <Send size={16} />
+                {busy ? "Correction…" : "Soumettre"}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() => submitMutation.mutate(true)}
+                disabled={busy}
+              >
+                <Eye size={16} />
+                Voir la correction
+              </Button>
+              <Button variant="secondary" onClick={resetStarter} disabled={busy}>
+                <RotateCcw size={16} />
+                Reset
+              </Button>
+              {score !== null ? (
+                <Badge tone={passed ? "success" : "warning"} className="ml-auto">
+                  {passed ? (
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 size={12} /> {score}% · Réussi
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <XCircle size={12} /> {score}% · À reprendre
+                    </span>
+                  )}
+                </Badge>
+              ) : (
+                <Badge tone="neutral" className="ml-auto">
+                  Prêt
+                </Badge>
+              )}
             </div>
-          ) : null}
-        </Card>
-      </div>
+
+            <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-2xl border border-border">
+              <Editor
+                height="100%"
+                defaultLanguage="dart"
+                theme="vs-dark"
+                value={code}
+                onChange={(value) => setCode(value || "")}
+                options={{
+                  fontFamily: "JetBrains Mono, Menlo, monospace",
+                  fontSize: 14,
+                  minimap: { enabled: false },
+                  automaticLayout: true,
+                  tabSize: 2,
+                  scrollBeyondLastLine: false,
+                  padding: { top: 12 },
+                }}
+              />
+            </div>
+
+            <div className="mt-3 flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border">
+              <div className="flex gap-1 border-b border-border bg-background px-2 py-1.5">
+                {(
+                  [
+                    ["tests", "Tests"],
+                    ["feedback", "Feedback"],
+                    ["correction", "Correction"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className={cn(
+                      "rounded-lg px-3 py-1.5 text-xs font-medium",
+                      activeTab === id
+                        ? "bg-primary text-white"
+                        : "text-secondary hover:bg-surface hover:text-text",
+                    )}
+                  >
+                    {label}
+                    {id === "tests" && tests.length > 0 ? ` (${tests.filter((t) => t.passed).length}/${tests.length})` : ""}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-44 overflow-y-auto bg-[#111827] p-3 text-sm lg:max-h-48">
+                {activeTab === "tests" ? (
+                  tests.length === 0 ? (
+                    <p className="font-mono text-[#9CA3AF]">
+                      Soumets ton code pour lancer les tests automatiques.
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {tests.map((test) => (
+                        <div
+                          key={`${test.id}-${test.label}`}
+                          className="flex items-center justify-between gap-3 rounded-lg border border-[#374151] bg-[#1F2937] px-3 py-2"
+                        >
+                          <span className="text-[#E5E7EB]">{test.label}</span>
+                          <Badge tone={test.passed ? "success" : "error"}>
+                            {test.passed ? "OK" : "KO"}
+                          </Badge>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                ) : null}
+
+                {activeTab === "feedback" ? (
+                  <div className="space-y-2 text-[#E5E7EB]">
+                    <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
+                      {feedback || "Le feedback apparaîtra après une soumission."}
+                    </pre>
+                    {hint ? (
+                      <div className="rounded-lg bg-[#1E3A5F] px-3 py-2 text-xs text-[#BFDBFE]">
+                        Indice : {hint}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {activeTab === "correction" ? (
+                  <pre className="whitespace-pre-wrap font-mono text-sm leading-6 text-[#D1FAE5]">
+                    {correction ||
+                      'Clique sur "Voir la correction" pour afficher la solution.'}
+                  </pre>
+                ) : null}
+              </div>
+            </div>
+          </Card>
+        </div>
+      ) : null}
     </div>
   );
 }

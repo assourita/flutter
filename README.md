@@ -41,13 +41,18 @@ Ouvre `http://localhost:5173`.
 
 ### 3. Clé IA (optionnel)
 
-Ajoute ta clé dans `.env` :
+Ajoute ta clé dans `.env` (local uniquement, jamais commitée) :
 
 ```env
-AI_API_KEY=sk-...
+AI_API_KEY=xai-...
 ```
 
 Sans clé, le professeur local pédagogique reste disponible.
+
+### 4. Déploiement Render
+
+Voir le guide : [`docs/RENDER.md`](docs/RENDER.md)  
+Blueprint prêt : [`render.yaml`](render.yaml)
 
 ## Structure
 

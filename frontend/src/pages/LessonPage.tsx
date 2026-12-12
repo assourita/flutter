@@ -20,13 +20,24 @@ import { api } from "@/services/api";
 import type { Lesson } from "@/types";
 import { cn } from "@/utils/cn";
 
+type ExampleWalkthrough = { line: string; explanation: string };
+
+type LessonExample = {
+  title: string;
+  code: string;
+  commentary?: string;
+  expected_output?: string;
+  why?: string;
+  walkthrough?: ExampleWalkthrough[];
+};
+
 type LessonContent = {
   introduction?: string;
   analogy?: string;
   definitions?: Array<{ term: string; definition: string }>;
   explanation?: string;
-  examples?: Array<{ title: string; code: string; commentary?: string }>;
-  line_by_line?: Array<{ line: string; explanation: string }>;
+  examples?: LessonExample[];
+  line_by_line?: ExampleWalkthrough[];
   common_errors?: string[];
   best_practices?: string[];
   summary?: string[];
@@ -137,7 +148,6 @@ export function LessonPage() {
       { id: "definitions", label: "Définitions" },
       { id: "explanation", label: "Explication" },
       { id: "examples", label: "Exemples" },
-      { id: "lines", label: "Ligne par ligne" },
       { id: "errors", label: "Erreurs" },
       { id: "practice", label: "Entraînement" },
       { id: "graded-exercises", label: "Exercices notés" },
@@ -424,30 +434,111 @@ export function LessonPage() {
             </p>
           </Section>
 
-          <Section id="examples" title="Exemples" icon={<Code2 size={18} />}>
+          <Section id="examples" title="Exemples expliqués" icon={<Code2 size={18} />}>
+            <p className="mb-4 text-sm leading-6 text-secondary">
+              Lis le code, comprends l’explication, puis suis le parcours ligne par ligne avant
+              de tester dans le Code Lab.
+            </p>
             <div className="space-y-5">
-              {(content.examples || []).map((example) => (
-                <div key={example.title}>
-                  <h3 className="text-sm font-semibold text-text">{example.title}</h3>
-                  <pre className="mt-3 overflow-x-auto rounded-2xl bg-[#1E2235] p-4 text-sm leading-6 text-[#E8ECFF] font-mono">
-                    {example.code}
-                  </pre>
-                  {example.commentary ? (
-                    <p className="mt-2 text-sm leading-6 text-secondary">{example.commentary}</p>
-                  ) : null}
-                </div>
-              ))}
-            </div>
-          </Section>
+              {(content.examples || []).map((example, exampleIndex) => {
+                const walkthrough =
+                  example.walkthrough && example.walkthrough.length > 0
+                    ? example.walkthrough
+                    : exampleIndex === 0
+                      ? content.line_by_line || []
+                      : [];
 
-          <Section id="lines" title="Explication ligne par ligne">
-            <div className="space-y-3">
-              {(content.line_by_line || []).map((item, index) => (
-                <div key={`${item.line}-${index}`} className="rounded-2xl bg-background px-4 py-3">
-                  <code className="text-sm text-primary font-mono">{item.line}</code>
-                  <p className="mt-1 text-sm leading-6 text-secondary">{item.explanation}</p>
-                </div>
-              ))}
+                return (
+                  <article
+                    key={`${example.title}-${exampleIndex}`}
+                    className="overflow-hidden rounded-2xl border border-border bg-background"
+                  >
+                    <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
+                      <Badge tone={exampleIndex === 0 ? "primary" : "warning"}>
+                        Exemple {exampleIndex + 1}
+                      </Badge>
+                      <h3 className="text-sm font-semibold text-text">{example.title}</h3>
+                    </div>
+
+                    <div className="border-b border-border bg-[#1E2235] px-4 py-4">
+                      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-[#93C5FD]">
+                        Code
+                      </div>
+                      <pre className="overflow-x-auto text-sm leading-6 text-[#E8ECFF] font-mono">
+                        {example.code}
+                      </pre>
+                    </div>
+
+                    <div className="space-y-3 px-4 py-4">
+                      {example.commentary ? (
+                        <div className="rounded-xl bg-primary-soft/60 px-3 py-3">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-primary">
+                            Ce que fait ce code
+                          </div>
+                          <p className="mt-1.5 text-sm leading-6 text-text">{example.commentary}</p>
+                        </div>
+                      ) : null}
+
+                      {example.expected_output ? (
+                        <div className="rounded-xl border border-border px-3 py-3">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                            Sortie / effet attendu
+                          </div>
+                          <pre className="mt-1.5 whitespace-pre-wrap font-mono text-sm text-text">
+                            {example.expected_output}
+                          </pre>
+                        </div>
+                      ) : null}
+
+                      {example.why ? (
+                        <div className="rounded-xl bg-[#FFF6E5] px-3 py-3">
+                          <div className="text-xs font-semibold uppercase tracking-wide text-[#8A5A10]">
+                            Pourquoi cet exemple
+                          </div>
+                          <p className="mt-1.5 text-sm leading-6 text-[#8A5A10]">{example.why}</p>
+                        </div>
+                      ) : null}
+
+                      {walkthrough.length > 0 ? (
+                        <div>
+                          <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
+                            Explication ligne par ligne
+                          </div>
+                          <ol className="mt-2 space-y-2">
+                            {walkthrough.map((item, lineIndex) => (
+                              <li
+                                key={`${exampleIndex}-${item.line}-${lineIndex}`}
+                                className="rounded-xl border border-border bg-surface px-3 py-2.5"
+                              >
+                                <div className="flex items-start gap-2">
+                                  <span className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-primary-soft text-[11px] font-semibold text-primary">
+                                    {lineIndex + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <code className="text-sm text-primary font-mono">
+                                      {item.line}
+                                    </code>
+                                    <p className="mt-1 text-sm leading-6 text-secondary">
+                                      {item.explanation}
+                                    </p>
+                                  </div>
+                                </div>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      ) : null}
+
+                      <Link
+                        to="/code-lab"
+                        className="inline-flex text-sm font-medium text-primary hover:underline"
+                      >
+                        Tester dans le Code Lab →
+                      </Link>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </Section>
 

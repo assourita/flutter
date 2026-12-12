@@ -8,6 +8,8 @@ avec un fallback structuré si le titre n'est pas encore indexé.
 
 from __future__ import annotations
 
+import re
+
 from courses.knowledge_base import lookup as kb_lookup
 
 
@@ -1030,15 +1032,657 @@ def _match_topic(title: str) -> dict | None:
     return None
 
 
+def _code_signals(code: str) -> list[str]:
+    signals: list[str] = []
+    lower = code.lower()
+    if "print(" in lower:
+        signals.append("Lis chaque `print` : c’est la preuve observable du comportement.")
+    if re.search(r"\bif\b", code) or "else" in lower:
+        signals.append("Repère la condition et prédits quelle branche s’exécute selon les valeurs.")
+    if re.search(r"\bfor\b", code) or "while" in lower:
+        signals.append("Suis le compteur d’itérations pour prédire combien de fois le corps s’exécute.")
+    if "class " in code:
+        signals.append("Identifie champs, constructeur et méthodes avant d’instancier.")
+    if any(token in code for token in ("Future", "async", "await", "then(")):
+        signals.append("L’exécution est asynchrone : note l’ordre réel des messages affichés.")
+    if "setState" in code:
+        signals.append("`setState` programme un rebuild : l’UI reflète le nouvel état après l’appel.")
+    if "Navigator." in code:
+        signals.append("La navigation empile une nouvelle route : retiens `push` / `pop` pour l’oral.")
+    if any(token in code for token in ("Row(", "Column(", "Stack(", "Scaffold(", "ListView")):
+        signals.append("Visualise l’arbre de widgets : parent → enfants → contraintes de layout.")
+    if "final " in code or "const " in code:
+        signals.append("Distingue ce qui est immuable (`final` / `const`) de ce qui peut changer.")
+    if "?" in code or "??" in code or "?." in code:
+        signals.append("Surveille le null safety : `?`, `??` et `?.` évitent les plantages.")
+    return signals
+
+
+def _guess_expected_output(code: str) -> str | None:
+    prints = re.findall(r"print\((.+?)\);", code, flags=re.DOTALL)
+    if not prints:
+        return None
+    previews: list[str] = []
+    for expr in prints[:4]:
+        expr = " ".join(expr.split())
+        if (expr.startswith("'") and expr.endswith("'")) or (
+            expr.startswith('"') and expr.endswith('"')
+        ):
+            previews.append(expr[1:-1])
+        elif expr.startswith("`") or "$" in expr:
+            previews.append(f"(interpolation) {expr}")
+        else:
+            previews.append(expr)
+    if not previews:
+        return None
+    return "Console : " + " · ".join(previews)
+
+
+def _strip_trailing_punct(text: str) -> str:
+    return text.rstrip().rstrip(";,{").strip()
+
+
+def _explain_print_arg(arg: str) -> str:
+    arg = " ".join(arg.split()).strip()
+    if "$" in arg or "${" in arg:
+        # Extrait les noms interpolés pour une explication concrète.
+        names = re.findall(r"\$\{?([A-Za-z_]\w*)\}?", arg)
+        names = [n for n in names if n]
+        if names:
+            joined = ", ".join(f"`${n}` → valeur de `{n}`" for n in names)
+            return (
+                f"affiche la chaîne interpolée {arg} : {joined}. "
+                "Le texte fixe reste tel quel, les variables sont remplacées à l’exécution"
+            )
+        return (
+            f"affiche {arg} avec interpolation : chaque `$variable` est remplacée "
+            "par sa valeur au moment de l’exécution"
+        )
+    if (arg.startswith("'") and arg.endswith("'")) or (arg.startswith('"') and arg.endswith('"')):
+        return f"affiche exactement le texte {arg} dans la console"
+    return f"évalue l’expression `{arg}` puis affiche son résultat dans la console"
+
+
+def _explain_condition(cond: str) -> str:
+    cond = " ".join(cond.split()).strip()
+    mapping = [
+        (r"(.+?)\s*>=\s*(.+)", "est supérieur ou égal à"),
+        (r"(.+?)\s*<=\s*(.+)", "est inférieur ou égal à"),
+        (r"(.+?)\s*==\s*(.+)", "est égal à"),
+        (r"(.+?)\s*!=\s*(.+)", "est différent de"),
+        (r"(.+?)\s*>\s*(.+)", "est strictement supérieur à"),
+        (r"(.+?)\s*<\s*(.+)", "est strictement inférieur à"),
+    ]
+    for pattern, label in mapping:
+        m = re.match(pattern, cond)
+        if m:
+            left, right = m.group(1).strip(), m.group(2).strip()
+            return f"teste si `{left}` {label} `{right}`"
+    if "&&" in cond:
+        return f"exige que les deux parties soient vraies : `{cond}`"
+    if "||" in cond:
+        return f"accepte que l’une des parties soit vraie : `{cond}`"
+    if cond.startswith("!"):
+        return f"inverse le booléen `{cond[1:].strip()}` (vrai devient faux et inversement)"
+    return f"évalue la condition `{cond}` (vrai ou faux)"
+
+
+def _explain_declaration(compact: str) -> str | None:
+    # const name = value;
+    m = re.match(
+        r"^(const|final|var|late)\s+(?:([A-Za-z_]\w*(?:<[^>]+>)?\??)\s+)?([A-Za-z_]\w*)\s*=\s*(.+)$",
+        compact,
+    )
+    if m:
+        kind, typ, name, value = m.group(1), m.group(2), m.group(3), _strip_trailing_punct(m.group(4))
+        if kind == "const":
+            return (
+                f"Crée la constante de compilation `{name}`"
+                + (f" (type {typ})" if typ else "")
+                + f" avec la valeur `{value}`. Impossible de la changer plus tard, même à l’exécution."
+            )
+        if kind == "final":
+            return (
+                f"Crée la variable `{name}`"
+                + (f" de type {typ}" if typ else "")
+                + f" initialisée une seule fois avec `{value}`. Tu ne pourras plus la réassigner."
+            )
+        if kind == "late":
+            return (
+                f"Déclare `{name}` en `late`"
+                + (f" ({typ})" if typ else "")
+                + f" : elle sera initialisée plus tard (ici hint : `{value}`)."
+            )
+        return (
+            f"Déclare `{name}` avec `var`"
+            + (f" (inféré / {typ})" if typ else " (type inféré par Dart)")
+            + f" et lui donne `{value}`."
+        )
+
+    # Type name = value;  or Type? name;
+    m = re.match(
+        r"^([A-Za-z_]\w*(?:<[^>]+>)?\??)\s+([A-Za-z_]\w*)\s*(?:=\s*(.+))?$",
+        compact,
+    )
+    if m:
+        typ, name, value = m.group(1), m.group(2), m.group(3)
+        if value is None:
+            nullable = typ.endswith("?")
+            return (
+                f"Champ / variable `{name}` de type `{typ}`"
+                + (
+                    " : nullable, vaut `null` tant que tu ne l’assignes pas."
+                    if nullable
+                    else " : devra être initialisé (constructeur ou affectation)."
+                )
+            )
+        value = _strip_trailing_punct(value)
+        return f"Déclare `{name}` explicitement en `{typ}` et l’initialise avec `{value}`."
+    return None
+
+
+def _explain_code_line(raw: str, title: str) -> str:
+    """Explique concrètement ce que FAIT cette ligne (identifiants + valeurs réels)."""
+    line = raw.strip()
+    compact = _strip_trailing_punct(" ".join(line.split()))
+    if not compact:
+        return "Ligne vide : sert seulement à aérer la lecture."
+
+    if compact.startswith("//"):
+        note = compact[2:].strip() or "rappel"
+        return f"Commentaire (non exécuté) : {note}."
+
+    if compact.startswith("import "):
+        lib = compact[len("import ") :].strip().strip("';'")
+        return f"Importe la bibliothèque `{lib}` pour utiliser ses classes et fonctions dans ce fichier."
+
+    if re.match(r"^void\s+main\s*\(", compact):
+        return (
+            "Point d’entrée du programme : Dart commence toujours l’exécution ici. "
+            "Tout le reste de l’exemple est appelé depuis `main`."
+        )
+
+    if compact.startswith("@override"):
+        return (
+            "Annotation `@override` : on remplace volontairement une méthode héritée "
+            "(souvent `build` pour un widget Flutter)."
+        )
+
+    m = re.match(r"^class\s+([A-Za-z_]\w*)(?:\s+extends\s+([A-Za-z_]\w*))?", compact)
+    if m:
+        name, parent = m.group(1), m.group(2)
+        if parent:
+            return (
+                f"Déclare la classe `{name}` qui hérite de `{parent}`. "
+                f"Tu pourras créer des objets `{name}` et réutiliser le comportement de `{parent}`."
+            )
+        return f"Déclare la classe `{name}` : un modèle (données + comportements) réutilisable."
+
+    # Méthode / fonction : Type name(...) {  ou  Type name(...) =>
+    m = re.match(
+        r"^(?:static\s+)?(?:Future<[^>]+>|void|[A-Za-z_]\w*(?:<[^>]+>)?\??)\s+"
+        r"([A-Za-z_]\w*)\s*\((.*)\)\s*(?:async\s*)?(?:\{|=>)?$",
+        compact,
+    )
+    if m and m.group(1) not in {"if", "for", "while", "switch"}:
+        fname, params = m.group(1), m.group(2).strip()
+        async_bit = " asynchrone (`async`)" if "async" in line else ""
+        if "=>" in line:
+            body = line.split("=>", 1)[1].strip()
+            body = _strip_trailing_punct(body)
+            if compact.startswith("void ") or re.match(r"^void\s+", compact):
+                return (
+                    f"Méthode fléchée `{fname}({params})`{async_bit} : "
+                    f"à chaque appel elle exécute `{body}` (effet, pas de valeur renvoyée)."
+                )
+            return (
+                f"Fonction fléchée `{fname}({params})`{async_bit} : "
+                f"elle calcule et renvoie directement `{body}`."
+            )
+        return (
+            f"Déclare la fonction `{fname}({params})`{async_bit}. "
+            "Le bloc qui suit contient les instructions exécutées à chaque appel."
+        )
+
+    # Constructeur Style: Name({required this.x}) ou Name(this.x)
+    m = re.match(r"^([A-Za-z_]\w*)\s*\((.*)\)\s*(?::.*)?$", compact)
+    if m and m.group(1)[0].isupper():
+        cname, params = m.group(1), m.group(2).strip()
+        return (
+            f"Constructeur de `{cname}` : à l’instanciation, il reçoit `{params or '…'}` "
+            "et initialise l’objet."
+        )
+
+    if compact.startswith("setState"):
+        inner = ""
+        m = re.search(r"setState\s*\(\s*\(\)\s*\{?\s*(.*)$", compact)
+        if m:
+            inner = _strip_trailing_punct(m.group(1))
+        detail = f" Ici, le nouvel état est préparé via `{inner}`." if inner else ""
+        return (
+            "`setState` dit à Flutter : « l’état a changé, reconstruis l’UI ». "
+            "Sans cet appel, l’écran ne se mettrait pas à jour."
+            + detail
+        )
+
+    if compact.startswith("} else if"):
+        m = re.match(r"^\}?\s*else\s+if\s*\((.+)\)\s*\{?$", compact)
+        cond = m.group(1) if m else "…"
+        return (
+            f"Sinon, si une autre condition est vraie : {_explain_condition(cond)}. "
+            "Cette branche ne s’exécute que si les `if` précédents étaient faux."
+        )
+
+    if compact.startswith("} else") or compact == "else":
+        return (
+            "Branche `else` : s’exécute seulement si toutes les conditions `if` / `else if` "
+            "précédentes étaient fausses."
+        )
+
+    if compact.startswith("if "):
+        m = re.match(r"^if\s*\((.+)\)\s*\{?$", compact)
+        cond = m.group(1) if m else compact[3:]
+        return (
+            f"Condition : {_explain_condition(cond)}. "
+            "Si c’est vrai, le bloc suivant s’exécute ; sinon on passe à `else` / la suite."
+        )
+
+    if compact.startswith("for "):
+        # for (var i = 0; i < n; i++)
+        m = re.match(
+            r"^for\s*\(\s*(?:var|int|final)?\s*([A-Za-z_]\w*)\s*=\s*([^;]+);\s*([^;]+);\s*(.+)\)",
+            compact,
+        )
+        if m:
+            var, start, cond, step = (
+                m.group(1),
+                m.group(2).strip(),
+                m.group(3).strip(),
+                m.group(4).strip(),
+            )
+            return (
+                f"Boucle `for` : `{var}` part de `{start}`, continue tant que `{cond}`, "
+                f"et avance avec `{step}`. Le corps se répète à chaque tour."
+            )
+        m = re.match(
+            r"^for\s*\(\s*(?:var|final|const)?\s*([A-Za-z_]\w*)\s+in\s+(.+)\)",
+            compact,
+        )
+        if m:
+            var, iterable = m.group(1), _strip_trailing_punct(m.group(2))
+            return (
+                f"Boucle `for-in` : pour chaque élément de `{iterable}`, "
+                f"la variable `{var}` prend sa valeur et le corps s’exécute."
+            )
+        return f"Boucle `for` : répète le bloc suivant selon `{compact}`."
+
+    if compact.startswith("while "):
+        m = re.match(r"^while\s*\((.+)\)\s*\{?$", compact)
+        cond = m.group(1) if m else "…"
+        return (
+            f"Boucle `while` : tant que {_explain_condition(cond)}, "
+            "le corps se répète. Attention à faire évoluer la condition pour éviter une boucle infinie."
+        )
+
+    if compact.startswith("switch "):
+        m = re.match(r"^switch\s*\((.+)\)\s*\{?$", compact)
+        expr = m.group(1) if m else "…"
+        return f"Aiguillage `switch` sur `{expr}` : chaque `case` traite une valeur possible."
+
+    if compact.startswith("case ") or compact.startswith("default"):
+        return f"Branche du `switch` : `{compact}` — exécutée quand la valeur correspond."
+
+    if compact.startswith("return "):
+        value = _strip_trailing_punct(compact[len("return ") :])
+        return f"Termine la fonction et renvoie `{value}` à l’appelant."
+
+    if compact == "return":
+        return "Termine la fonction sans valeur de retour (`void`)."
+
+    if compact.startswith("await "):
+        expr = _strip_trailing_punct(compact[len("await ") :])
+        return (
+            f"Attend la fin de l’opération asynchrone `{expr}` avant de continuer. "
+            "Sans `await`, tu manipulerais un `Future` pas encore résolu."
+        )
+
+    if compact.startswith("throw ") or compact.startswith("rethrow"):
+        return f"Signale une erreur : `{compact}`. L’exécution saute vers un `catch` s’il existe."
+
+    if "print(" in compact:
+        m = re.search(r"print\((.*)\)\s*$", compact)
+        arg = m.group(1) if m else "…"
+        return f"`print` {_explain_print_arg(arg)}."
+
+    # Appel Navigator / runApp / etc.
+    if compact.startswith("runApp("):
+        m = re.search(r"runApp\((.+)\)\s*$", compact)
+        widget = m.group(1) if m else "…"
+        return f"`runApp` attache le widget racine `{widget}` et démarre l’interface Flutter."
+
+    if "Navigator.push" in compact:
+        return (
+            "`Navigator.push` empile un nouvel écran sur la pile de navigation. "
+            "L’utilisateur pourra revenir avec `pop`."
+        )
+    if "Navigator.pop" in compact:
+        return "`Navigator.pop` retire l’écran courant et revient à l’écran précédent."
+
+    if "MaterialPageRoute" in compact:
+        return (
+            "`MaterialPageRoute` décrit la transition Material vers le prochain écran "
+            "(le `builder` construit la page cible)."
+        )
+
+    # Widgets fréquents
+    for widget, meaning in [
+        ("MaterialApp(", "configure l’app Material (thème, navigation, page d’accueil)"),
+        ("Scaffold(", "structure l’écran (AppBar, body, FloatingActionButton…)"),
+        ("AppBar(", "barre du haut de l’écran"),
+        ("Center(", "centre son enfant dans l’espace disponible"),
+        ("Column(", "empile les enfants verticalement"),
+        ("Row(", "aligne les enfants horizontalement"),
+        ("ListView(", "liste scrollable d’enfants"),
+        ("Container(", "boîte de mise en page (padding, couleur, taille…)"),
+        ("Text(", "affiche un texte à l’écran"),
+        ("Icon(", "affiche une icône Material"),
+        ("ElevatedButton(", "bouton surélevé cliquable"),
+        ("TextButton(", "bouton texte cliquable"),
+        ("FutureBuilder(", "reconstruit l’UI selon l’état d’un `Future` (loading / data / error)"),
+        ("StreamBuilder(", "reconstruit l’UI à chaque nouvelle valeur d’un `Stream`"),
+        ("Padding(", "ajoute de l’espace autour de son enfant"),
+        ("SizedBox(", "impose une largeur/hauteur (ou un espace fixe)"),
+        ("Expanded(", "occupe l’espace restant dans un `Row`/`Column`"),
+        ("Flexible(", "partage l’espace restant avec un facteur de flexibilité"),
+        ("Stack(", "superpose les enfants les uns sur les autres"),
+        ("Positioned(", "place un enfant à des coordonnées précises dans un `Stack`"),
+    ]:
+        if widget in compact:
+            name = widget[:-1]
+            return f"Crée un widget `{name}` : {meaning}."
+
+    # Assignation simple : name = value
+    m = re.match(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)\s*([+\-*/]?=)\s*(.+)$", compact)
+    if m:
+        target, op, value = m.group(1), m.group(2), _strip_trailing_punct(m.group(3))
+        if op == "=":
+            return f"Assigne la valeur `{value}` à `{target}`."
+        return f"Met à jour `{target}` avec l’opérateur `{op}` et `{value}` (ex. accumulation)."
+
+    # ?? / ?. 
+    if "??" in compact:
+        return (
+            f"Opérateur `??` dans `{compact}` : si la partie gauche est `null`, "
+            "on prend la valeur de droite (repli / fallback)."
+        )
+    if "?." in compact:
+        return (
+            f"Appel conditionnel `?.` dans `{compact}` : si l’objet est `null`, "
+            "l’appel est ignoré et le résultat vaut `null` (pas de crash)."
+        )
+
+    decl = _explain_declaration(compact)
+    if decl:
+        return decl
+
+    # Appel de méthode générique : obj.method(args) ou function(args)
+    m = re.match(r"^([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*)\((.*)\)\s*$", compact)
+    if m:
+        callee, args = m.group(1), m.group(2).strip()
+        if args:
+            return f"Appelle `{callee}` avec les arguments `{args}` et exécute son comportement."
+        return f"Appelle `{callee}()` : exécute la fonction / méthode sans argument."
+
+    # children: [...]
+    if compact.startswith("children:"):
+        return (
+            "`children` : liste des widgets enfants placés dans le parent "
+            "(ordre = ordre d’affichage)."
+        )
+    if re.match(r"^[A-Za-z_]\w*\s*:", compact):
+        key, _, val = compact.partition(":")
+        return (
+            f"Paramètre nommé `{key.strip()}` avec la valeur `{val.strip() or '…'}` "
+            "passé au constructeur / widget parent."
+        )
+
+    if compact in {")", ")", ");", "},", "]", "],"}:
+        return "Ferme la structure ouverte plus haut (appel, liste ou widget)."
+
+    return (
+        f"Instruction de l’exemple « {title} » : `{compact}`. "
+        "À l’oral, dis en une phrase ce qu’elle change dans le programme."
+    )
+
+
+def _walkthrough_from_code(code: str, title: str, limit: int = 40) -> list[dict]:
+    """Parcourt le vrai code et explique chaque ligne utile."""
+    items: list[dict] = []
+    for raw in code.splitlines():
+        stripped = raw.strip()
+        if not stripped:
+            continue
+        # Ignore les seules accolades / virgules isolées
+        if stripped in {"{", "}", "},", "(", ")", ");", "[", "],", "],"}:
+            continue
+        items.append(
+            {
+                "line": stripped[:160],
+                "explanation": _explain_code_line(stripped, title),
+            }
+        )
+        if len(items) >= limit:
+            break
+    if not items:
+        items = [
+            {
+                "line": "// (exemple vide)",
+                "explanation": f"Aucun code à expliquer pour « {title} ».",
+            }
+        ]
+    return items
+
+
+def _merge_pack_hints(
+    code_walkthrough: list[dict],
+    pack_lines: list[dict],
+) -> list[dict]:
+    """Garde le parcours complet du code ; enrichit avec les hints packs s’ils matchent."""
+    if not pack_lines:
+        return code_walkthrough
+
+    def norm(text: str) -> str:
+        text = text.lower().replace("…", "").replace("...", "")
+        text = re.sub(r"\s+", "", text)
+        # Les hints packs souvent tronqués ("print(...)") → garde le motif utile.
+        text = text.replace("()", "")
+        return text
+
+    hints: list[tuple[str, str]] = []
+    for item in pack_lines:
+        line = (item.get("line") or "").strip()
+        expl = (item.get("explanation") or "").strip()
+        if line and expl and "…" not in line and "..." not in line:
+            hints.append((norm(line), expl))
+        elif line and expl:
+            # Motif tronqué : on n'écrase que si le début matche clairement.
+            hints.append((norm(line.split("(")[0]), expl))
+
+    merged: list[dict] = []
+    for step in code_walkthrough:
+        line = step["line"]
+        explanation = step["explanation"]
+        nline = norm(line)
+        best: str | None = None
+        best_score = 0
+        for hint_line, hint_expl in hints:
+            if not hint_line or len(hint_line) < 3:
+                continue
+            score = 0
+            if nline == hint_line:
+                score = 100
+            elif hint_line in nline:
+                score = 60 + min(len(hint_line), 30)
+            elif nline.startswith(hint_line):
+                score = 50 + min(len(hint_line), 30)
+            if score > best_score:
+                best_score = score
+                best = hint_expl
+        # N'injecte le hint pack que s'il matche vraiment ET apporte quelque chose.
+        # L'explication auto (avec identifiants/valeurs) reste la source principale.
+        if (
+            best
+            and best_score >= 80
+            and best not in explanation
+            and len(explanation) < 90
+            and "`" not in explanation
+        ):
+            explanation = best if len(best) >= 70 else f"{best} {explanation}"
+        merged.append({"line": line, "explanation": explanation})
+    return merged
+
+
+def _enrich_line_explanation(line: str, explanation: str, title: str) -> str:
+    text = (explanation or "").strip()
+    if not text:
+        return _explain_code_line(line, title)
+    # Si le pack a déjà une vraie explication, on la garde.
+    if len(text) >= 50 and not text.endswith("Demande-toi : que se passe-t-il si cette ligne disparaît ?"):
+        return text
+    concrete = _explain_code_line(line, title)
+    if text and text not in concrete and len(text) < 80:
+        return f"{text} → {concrete}"
+    return concrete
+
+
+def _enrich_commentary(
+    *,
+    title: str,
+    code: str,
+    commentary: str | None,
+    source: str = "",
+    variant: str = "reference",
+) -> str:
+    base = (commentary or "").strip()
+    chunks: list[str] = []
+    if base:
+        chunks.append(base)
+    else:
+        chunks.append(
+            f"Exemple minimal pour comprendre « {title} » : lis le code, prédits le résultat, puis vérifie."
+        )
+
+    for signal in _code_signals(code)[:2]:
+        if signal not in " ".join(chunks):
+            chunks.append(signal)
+
+    if variant == "exam":
+        chunks.append(
+            "Variante examen : change une valeur, prédits la nouvelle sortie, puis explique l’écart en 20 secondes."
+        )
+    else:
+        chunks.append(
+            "Méthode : 1) lis 2) prédits 3) exécute dans le Code Lab 4) explique à voix haute."
+        )
+
+    if source and source not in " ".join(chunks):
+        chunks.append(f"Référence : {source}.")
+    return " ".join(chunks)
+
+
+def enrich_examples_content(content: dict, title: str, source: str = "") -> dict:
+    """Réorganise et enrichit exemples + explications ligne par ligne."""
+    examples = list(content.get("examples") or [])
+    pack_lines = [
+        item for item in (content.get("line_by_line") or []) if isinstance(item, dict)
+    ]
+
+    enriched_examples: list[dict] = []
+    for idx, example in enumerate(examples):
+        if not isinstance(example, dict) or not example.get("code"):
+            continue
+        code = example["code"]
+        variant = "exam" if idx > 0 else "reference"
+
+        # Toujours partir du VRAI code de l'exemple (chaque ligne expliquée).
+        # Les "lines" packs ne servent que d'indices pédagogiques s'ils matchent une vraie ligne.
+        auto_walkthrough = _walkthrough_from_code(code, title)
+        provided = example.get("walkthrough")
+        provided_hints = []
+        if isinstance(provided, list) and provided:
+            provided_hints = [
+                {
+                    "line": step.get("line", ""),
+                    "explanation": step.get("explanation", ""),
+                }
+                for step in provided
+                if isinstance(step, dict) and step.get("line") and step.get("explanation")
+            ]
+        hints = provided_hints + (pack_lines if idx == 0 else [])
+        walkthrough = _merge_pack_hints(auto_walkthrough, hints)
+
+        expected = example.get("expected_output") or _guess_expected_output(code)
+        why = example.get("why") or (
+            f"Cet exemple te prépare à reconnaître et expliquer « {title} » dans un sujet d’examen."
+            if idx == 0
+            else f"Entraîne-toi à adapter « {title} » sans recopier l’exemple de référence."
+        )
+
+        enriched_examples.append(
+            {
+                "title": example.get("title")
+                or (f"Exemple {idx + 1} — {title}" if idx else f"Exemple de référence — {title}"),
+                "code": code,
+                "commentary": _enrich_commentary(
+                    title=title,
+                    code=code,
+                    commentary=example.get("commentary"),
+                    source=source if idx == 0 else "",
+                    variant=variant,
+                ),
+                "expected_output": expected,
+                "why": why,
+                "walkthrough": walkthrough,
+            }
+        )
+
+    if not enriched_examples:
+        sample = (
+            "void main() {\n"
+            f"  print('Étudier: {title}');\n"
+            "}\n"
+        )
+        enriched_examples = [
+            {
+                "title": f"Exemple de référence — {title}",
+                "code": sample,
+                "commentary": _enrich_commentary(
+                    title=title,
+                    code=sample,
+                    commentary=None,
+                    source=source,
+                ),
+                "expected_output": _guess_expected_output(sample),
+                "why": f"Point de départ pour pratiquer « {title} ».",
+                "walkthrough": _walkthrough_from_code(sample, title),
+            }
+        ]
+
+    # line_by_line global = walkthrough du 1er exemple (compat + nav)
+    primary_walkthrough = enriched_examples[0].get("walkthrough") or []
+    return {
+        **content,
+        "examples": enriched_examples,
+        "line_by_line": primary_walkthrough,
+    }
+
+
 def build_from_knowledge_base(title: str, module_title: str, module_order: int, entry: dict) -> dict:
     """Construit une leçon complète à partir d'une entrée knowledge_base enrichie (docs officielles)."""
     source = entry.get("source", "")
     lines = [{"line": line, "explanation": expl} for line, expl in entry.get("lines", [])]
     if not lines:
-        lines = [
-            {"line": "point d'entrée / widget", "explanation": "Démarre l'exemple."},
-            {"line": "notion clé", "explanation": f"Illustre {title}."},
-        ]
+        lines = _walkthrough_from_code(entry.get("code") or "", title)
 
     exam_tips = [
         f"Module {module_order} — {module_title} : sois capable d'expliquer {title} à l'oral.",
@@ -1047,22 +1691,13 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
     if source:
         exam_tips.append(f"Référence officielle : {source}")
 
-    extra_example = {
-        "title": "Variante d'entraînement examen",
-        "code": (
-            entry.get("extra_code")
-            or (
-                "void main() {\n"
-                f"  // Variante: applique {title} avec d'autres valeurs\n"
-                f"  print('Entraînement: {title}');\n"
-                "}\n"
-            )
-        ),
-        "commentary": (
-            f"Change les valeurs, prédits le résultat, puis vérifie dans le Code Lab. "
-            f"Objectif: être capable d'expliquer {title} à l'oral en 45 secondes."
-        ),
-    }
+    ref_code = entry["code"]
+    extra_code = entry.get("extra_code") or (
+        "void main() {\n"
+        f"  // Variante: applique {title} avec d'autres valeurs\n"
+        f"  print('Entraînement: {title}');\n"
+        "}\n"
+    )
 
     definitions = list(entry.get("definitions") or [])
     if not definitions:
@@ -1071,27 +1706,42 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
 
     examples = [
         {
-            "title": "Exemple issu des notions officielles",
-            "code": entry["code"],
+            "title": f"Exemple de référence — {title}",
+            "code": ref_code,
             "commentary": (
-                f"Exemple de référence pour {title}. "
+                f"Exemple de référence pour « {title} ». "
                 + (f"Inspiré de {source}." if source else "À exécuter dans le Code Lab.")
             ),
+            "expected_output": entry.get("code_output") or _guess_expected_output(ref_code),
+            "walkthrough": lines,
         },
-        extra_example,
+        {
+            "title": f"Variante d'entraînement — {title}",
+            "code": extra_code,
+            "commentary": (
+                f"Variante examen pour « {title} » : change les valeurs, prédits le résultat, "
+                "puis vérifie dans le Code Lab."
+            ),
+            "expected_output": entry.get("extra_output") or _guess_expected_output(extra_code),
+            "walkthrough": _walkthrough_from_code(extra_code, title),
+        },
     ]
     for idx, custom in enumerate(entry.get("examples") or [], start=1):
         if isinstance(custom, dict) and custom.get("code"):
             examples.append(
                 {
-                    "title": custom.get("title") or f"Exemple complémentaire {idx}",
+                    "title": custom.get("title") or f"Exemple complémentaire {idx} — {title}",
                     "code": custom["code"],
                     "commentary": custom.get("commentary")
-                    or f"Variante pédagogique pour {title}.",
+                    or f"Variante pédagogique pour « {title} ».",
+                    "expected_output": custom.get("expected_output")
+                    or _guess_expected_output(custom["code"]),
+                    "walkthrough": custom.get("walkthrough")
+                    or _walkthrough_from_code(custom["code"], title),
                 }
             )
 
-    return lesson(
+    content = lesson(
         introduction=entry["intro"],
         analogy=entry["analogy"],
         definitions=definitions,
@@ -1131,6 +1781,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         or f"Explique {title} avec tes propres mots et donne un exemple.",
         exam_tips=exam_tips,
     )
+    return enrich_examples_content(content, title, source=source)
 
 
 def build_generated_content(title: str, module_title: str, module_order: int) -> dict:
@@ -1147,7 +1798,7 @@ def build_generated_content(title: str, module_title: str, module_order: int) ->
     )
     question = topic["question"] if topic else f"Explique {title} avec tes propres mots et donne un exemple."
 
-    return lesson(
+    raw = lesson(
         introduction=(
             f"Dans cette leçon du module « {module_title} », tu vas comprendre {focus}. "
             "On part d'une idée simple, puis on passe à un exemple concret utilisable à l'examen."
@@ -1175,16 +1826,13 @@ def build_generated_content(title: str, module_title: str, module_order: int) ->
         ),
         examples=[
             {
-                "title": "Exemple de référence",
+                "title": f"Exemple de référence — {title}",
                 "code": sample,
-                "commentary": f"Exemple de départ pour travailler {title}. Modifie-le dans le Code Lab.",
+                "commentary": f"Exemple de départ pour travailler « {title} ». Modifie-le dans le Code Lab.",
+                "walkthrough": _walkthrough_from_code(sample, title),
             }
         ],
-        line_by_line=[
-            {"line": "void main() / widget racine", "explanation": "Point d'entrée ou point de composition."},
-            {"line": "instruction principale", "explanation": f"Met en œuvre {title}."},
-            {"line": "affichage / retour", "explanation": "Rend le résultat observable."},
-        ],
+        line_by_line=_walkthrough_from_code(sample, title),
         common_errors=[
             f"Réciter {title} sans savoir l'appliquer.",
             "Copier un exemple sans prédire le résultat.",
@@ -1213,6 +1861,7 @@ def build_generated_content(title: str, module_title: str, module_order: int) ->
             f"Module {module_order} : priorise la compréhension active, pas la mémorisation passive.",
         ],
     )
+    return enrich_examples_content(raw, title)
 
 
 def get_lesson_content(module_order: int, title: str, module_title: str) -> dict:
@@ -1237,5 +1886,9 @@ def get_lesson_content(module_order: int, title: str, module_title: str) -> dict
             if tip not in tips:
                 tips.append(tip)
                 content = {**content, "exam_tips": tips}
-        return content
+        return enrich_examples_content(
+            content,
+            title,
+            source=(kb_entry or {}).get("source", ""),
+        )
     return build_generated_content(title, module_title, module_order)
