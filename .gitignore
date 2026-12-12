@@ -1,0 +1,15 @@
+.env
+.env.local
+*.pyc
+__pycache__/
+.venv/
+venv/
+backend/db.sqlite3
+backend/_tmp_*.py
+backend/**/__pycache__/
+frontend/node_modules/
+frontend/dist/
+.DS_Store
+*.log
+.idea/
+.vscode/
