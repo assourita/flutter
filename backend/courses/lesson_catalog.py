@@ -1067,16 +1067,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
     definitions = list(entry.get("definitions") or [])
     if not definitions:
         definitions = [{"term": title, "definition": entry["definition"]}]
-    if not any(d.get("term") == "Application examen" for d in definitions):
-        definitions.append(
-            {
-                "term": "Application examen",
-                "definition": (
-                    f"À l'écrit/oral : définir « {title} », illustrer, "
-                    "prédire un résultat et repérer une erreur typique."
-                ),
-            }
-        )
+    definitions = [d for d in definitions if d.get("term") != "Application examen"]
 
     examples = [
         {
@@ -1104,15 +1095,7 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         introduction=entry["intro"],
         analogy=entry["analogy"],
         definitions=definitions,
-        explanation=(
-            f"{entry['explanation']}\n\n"
-            f"Approfondissement — {title}\n"
-            f"1. Lis la définition à voix haute.\n"
-            f"2. Relie l'analogie à un cas concret de ton projet Flutter.\n"
-            f"3. Reproduis le code, modifie une valeur, prédits le résultat.\n"
-            f"4. Réponds au checkpoint sans notes, puis vérifie avec le quiz de leçon.\n"
-            f"5. Fais l'exercice noté en bas de page si disponible."
-        ),
+        explanation=entry["explanation"],
         examples=examples,
         line_by_line=lines,
         common_errors=(entry.get("errors") or [])
@@ -1128,32 +1111,25 @@ def build_from_knowledge_base(title: str, module_title: str, module_order: int, 
         summary=[
             entry["definition"],
             f"Retiens l'analogie et l'exemple de {title}.",
-            "Checklist oral: définir → illustrer → prédire → corriger une erreur.",
-            "Enchaîne avec les exercices et questions en bas de leçon.",
+            "Enchaîne avec l'exercice et le quiz de la leçon.",
         ],
         guided_exercise={
             "title": "Exercice guidé",
             "statement": (
                 f"Reproduis l'exemple de « {title} », change une valeur, "
-                "exécute, puis explique l'effet observé. "
-                "Si un exercice noté est disponible en bas de page, ouvre-le ensuite."
+                "exécute, puis explique l'effet observé."
             ),
         },
         autonomous_exercise={
             "title": "Exercice autonome",
             "statement": (
                 f"Invente un mini exemple original qui utilise « {title} » "
-                "dans un contexte d'examen (sans recopier le cours). "
-                "Puis réponds aux questions du quiz de leçon."
+                "sans recopier le cours."
             ),
         },
         checkpoint_question=entry.get("question")
         or f"Explique {title} avec tes propres mots et donne un exemple.",
-        exam_tips=exam_tips
-        + [
-            "En bas de chaque leçon: exercices notés + questions interactives.",
-            "Répète jusqu'à 80%+ sur le quiz de leçon avant de passer au module suivant.",
-        ],
+        exam_tips=exam_tips,
     )
 
 

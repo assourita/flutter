@@ -53,7 +53,7 @@ export function CodeLabPage() {
   const [stderr, setStderr] = useState("");
   const [hint, setHint] = useState("");
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [status, setStatus] = useState("idle");
+  const [status, setStatus] = useState("Prêt");
   const [teacherReply, setTeacherReply] = useState("");
   const [activeTab, setActiveTab] = useState<OutputTab>("console");
 
@@ -87,7 +87,7 @@ export function CodeLabPage() {
     setHint("");
     setWarnings([]);
     setTeacherReply("");
-    setStatus("template-loaded");
+    setStatus("Modèle chargé");
     setActiveTab("console");
   }, [selectedTemplateId, templatesQuery.data]);
 
@@ -108,7 +108,11 @@ export function CodeLabPage() {
       setStderr(data.stderr || "");
       setWarnings(data.warnings || []);
       setHint(data.hint || "");
-      setStatus(`${data.status} · ${data.duration_ms}ms`);
+      setStatus(
+        data.status === "success"
+          ? `OK · ${data.duration_ms} ms`
+          : `Erreur · ${data.duration_ms} ms`,
+      );
       setActiveTab(data.status === "success" ? "console" : "errors");
     },
   });
@@ -132,7 +136,7 @@ export function CodeLabPage() {
     },
     onSuccess: async (data) => {
       setSnippetId(data.id);
-      setStatus("saved");
+      setStatus("Sauvegardé");
       await queryClient.invalidateQueries({ queryKey: ["code-snippets"] });
     },
   });
@@ -148,7 +152,7 @@ export function CodeLabPage() {
     onSuccess: (reply) => {
       setTeacherReply(reply);
       setActiveTab("teacher");
-      setStatus("explained");
+      setStatus("Expliqué");
     },
   });
 
@@ -169,7 +173,7 @@ export function CodeLabPage() {
     onSuccess: (reply) => {
       setTeacherReply(reply);
       setActiveTab("teacher");
-      setStatus("corrected");
+      setStatus("Corrigé");
     },
   });
 
@@ -183,7 +187,7 @@ export function CodeLabPage() {
     setHint("");
     setWarnings([]);
     setTeacherReply("");
-    setStatus("template-loaded");
+    setStatus("Modèle chargé");
     setActiveTab("console");
   }
 
@@ -192,7 +196,21 @@ export function CodeLabPage() {
     setTitle(snippet.title);
     setSnippetId(snippet.id);
     setSearchParams({});
-    setStatus("snippet-loaded");
+    setStatus("Snippet chargé");
+  }
+
+  function resetLab() {
+    setCode(DEFAULT_CODE);
+    setTitle("main.dart");
+    setSnippetId(null);
+    setSearchParams({});
+    setStdout("");
+    setStderr("");
+    setHint("");
+    setWarnings([]);
+    setTeacherReply("");
+    setStatus("Réinitialisé");
+    setActiveTab("console");
   }
 
   const busy =
@@ -202,19 +220,20 @@ export function CodeLabPage() {
     correctMutation.isPending;
 
   return (
-    <div className="animate-fade-up">
+    <div className="animate-fade-up flex h-[calc(100vh-2.5rem)] flex-col gap-4 overflow-hidden">
       <AppHeader
         title="Code Lab"
-        subtitle="Écris, exécute, sauvegarde et fais analyser ton Dart console"
+        subtitle="Écris · exécute · corrige ton Dart"
         onMenuClick={openMobileNav}
       />
 
-      <div className="grid gap-4 xl:grid-cols-[260px_minmax(0,1fr)]">
-        <div className="space-y-4">
-          <Card>
-            <h3 className="font-semibold">Modèles d'examen</h3>
-            <p className="mt-1 text-xs text-secondary">Exemples prêts à exécuter</p>
-            <div className="mt-3 max-h-80 space-y-2 overflow-y-auto">
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[240px_minmax(0,1fr)]">
+        <aside className="flex min-h-0 flex-col gap-3 overflow-hidden">
+          <Card className="flex min-h-0 flex-1 flex-col overflow-hidden p-4">
+            <div className="shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">
+              Modèles
+            </div>
+            <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {templatesQuery.data?.map((template) => (
                 <button
                   key={template.id}
@@ -228,20 +247,21 @@ export function CodeLabPage() {
                   )}
                 >
                   <div className="text-sm font-medium">{template.title}</div>
-                  <div className="mt-1 text-xs text-secondary">{template.description}</div>
-                  <Badge className="mt-2" tone="neutral">
-                    {template.topic}
-                  </Badge>
+                  <div className="mt-1 line-clamp-2 text-xs text-secondary">
+                    {template.description}
+                  </div>
                 </button>
               ))}
             </div>
           </Card>
 
-          <Card>
-            <h3 className="font-semibold">Mes sauvegardes</h3>
-            <div className="mt-3 max-h-56 space-y-2 overflow-y-auto">
+          <Card className="flex max-h-[34%] min-h-0 flex-col overflow-hidden p-4">
+            <div className="shrink-0 text-xs font-semibold uppercase tracking-wide text-secondary">
+              Sauvegardes
+            </div>
+            <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1">
               {(snippetsQuery.data?.length ?? 0) === 0 ? (
-                <p className="text-sm text-secondary">Aucun snippet sauvegardé.</p>
+                <p className="text-xs text-secondary">Aucune sauvegarde.</p>
               ) : (
                 snippetsQuery.data?.map((snippet) => (
                   <button
@@ -256,7 +276,7 @@ export function CodeLabPage() {
                     )}
                   >
                     <div className="truncate text-sm font-medium">{snippet.title}</div>
-                    <div className="mt-1 text-xs text-secondary">
+                    <div className="mt-1 text-[11px] text-secondary">
                       {new Date(snippet.updated_at).toLocaleString("fr-FR")}
                     </div>
                   </button>
@@ -264,144 +284,126 @@ export function CodeLabPage() {
               )}
             </div>
           </Card>
-        </div>
+        </aside>
 
-        <Card>
-          <div className="mb-4 flex flex-wrap items-center gap-2">
+        <Card className="flex min-h-0 flex-col overflow-hidden p-4">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border pb-3">
             <input
-              className="min-w-[160px] flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none ring-primary focus:ring-2"
+              className="min-w-[140px] flex-1 rounded-xl border border-border bg-background px-3 py-2 text-sm outline-none ring-primary focus:ring-2"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Nom du fichier"
             />
             <Button onClick={() => runMutation.mutate()} disabled={busy}>
               <Play size={16} />
-              {runMutation.isPending ? "Exécution..." : "Exécuter"}
+              {runMutation.isPending ? "..." : "Exécuter"}
             </Button>
             <Button variant="secondary" onClick={() => saveMutation.mutate()} disabled={busy}>
               <Save size={16} />
-              {saveMutation.isPending ? "..." : "Sauvegarder"}
+              Sauver
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                setCode(DEFAULT_CODE);
-                setTitle("main.dart");
-                setSnippetId(null);
-                setSearchParams({});
-                setStdout("");
-                setStderr("");
-                setHint("");
-                setWarnings([]);
-                setTeacherReply("");
-                setStatus("reset");
-              }}
-            >
+            <Button variant="secondary" onClick={resetLab} disabled={busy}>
               <RotateCcw size={16} />
-              Réinitialiser
+              Reset
             </Button>
-            <Button
-              variant="soft"
-              onClick={() => explainMutation.mutate()}
-              disabled={busy}
-            >
+            <div className="mx-1 hidden h-6 w-px bg-border sm:block" />
+            <Button variant="soft" onClick={() => explainMutation.mutate()} disabled={busy}>
               <Sparkles size={16} />
               Expliquer
             </Button>
-            <Button
-              variant="soft"
-              onClick={() => correctMutation.mutate()}
-              disabled={busy}
-            >
+            <Button variant="soft" onClick={() => correctMutation.mutate()} disabled={busy}>
               <Wand2 size={16} />
               Corriger
             </Button>
-          </div>
-
-          <div className="overflow-hidden rounded-2xl border border-border">
-            <Editor
-              height="440px"
-              defaultLanguage="dart"
-              theme="vs-dark"
-              value={code}
-              onChange={(value) => setCode(value || "")}
-              options={{
-                fontFamily: "JetBrains Mono",
-                fontSize: 14,
-                minimap: { enabled: false },
-                automaticLayout: true,
-                tabSize: 2,
-                scrollBeyondLastLine: false,
-              }}
-            />
-          </div>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {(
-              [
-                ["console", "Console"],
-                ["errors", "Erreurs"],
-                ["teacher", "Professeur IA"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={cn(
-                  "rounded-full px-3 py-1.5 text-xs font-medium",
-                  activeTab === id
-                    ? "bg-primary text-white"
-                    : "border border-border bg-background text-secondary",
-                )}
-              >
-                {label}
-              </button>
-            ))}
             <Badge tone="neutral" className="ml-auto">
               {status}
             </Badge>
           </div>
 
-          <div className="mt-3 rounded-2xl border border-border bg-[#111827] p-4 text-sm font-mono">
-            {activeTab === "console" ? (
-              <pre className="whitespace-pre-wrap text-[#D1FAE5]">
-                {stdout || "Aucune sortie pour le moment. Clique sur Exécuter."}
-              </pre>
-            ) : null}
+          <div className="mt-3 min-h-0 flex-1 overflow-hidden rounded-2xl border border-border">
+            <Editor
+              height="100%"
+              defaultLanguage="dart"
+              theme="vs-dark"
+              value={code}
+              onChange={(value) => setCode(value || "")}
+              options={{
+                fontFamily: "JetBrains Mono, Menlo, monospace",
+                fontSize: 14,
+                minimap: { enabled: false },
+                automaticLayout: true,
+                tabSize: 2,
+                scrollBeyondLastLine: false,
+                padding: { top: 12 },
+              }}
+            />
+          </div>
 
-            {activeTab === "errors" ? (
-              <div className="space-y-3">
-                <pre className="whitespace-pre-wrap text-[#FECACA]">
-                  {stderr || "Aucune erreur."}
+          <div className="mt-3 flex shrink-0 flex-col overflow-hidden rounded-2xl border border-border">
+            <div className="flex gap-1 border-b border-border bg-background px-2 py-1.5">
+              {(
+                [
+                  ["console", "Console"],
+                  ["errors", "Erreurs"],
+                  ["teacher", "Professeur"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={cn(
+                    "rounded-lg px-3 py-1.5 text-xs font-medium",
+                    activeTab === id
+                      ? "bg-primary text-white"
+                      : "text-secondary hover:bg-surface hover:text-text",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="max-h-40 overflow-y-auto bg-[#111827] p-3 text-sm font-mono lg:max-h-44">
+              {activeTab === "console" ? (
+                <pre className="whitespace-pre-wrap text-[#D1FAE5]">
+                  {stdout || "Clique sur Exécuter pour voir la sortie."}
                 </pre>
-                {warnings.length > 0 ? (
-                  <div className="rounded-xl bg-[#1F2937] px-3 py-2 text-[#FDE68A]">
-                    {warnings.map((item) => (
-                      <div key={item}>• {item}</div>
-                    ))}
-                  </div>
-                ) : null}
-                {hint ? (
-                  <div className="rounded-xl bg-[#1E3A5F] px-3 py-2 text-[#BFDBFE]">
-                    {hint}
-                  </div>
-                ) : null}
-              </div>
-            ) : null}
+              ) : null}
 
-            {activeTab === "teacher" ? (
-              <div className="space-y-3 text-[#E5E7EB]">
-                <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-[#93C5FD]">
-                  <Brain size={14} />
-                  Analyse pédagogique
+              {activeTab === "errors" ? (
+                <div className="space-y-2">
+                  <pre className="whitespace-pre-wrap text-[#FECACA]">
+                    {stderr || "Aucune erreur."}
+                  </pre>
+                  {warnings.length > 0 ? (
+                    <div className="rounded-lg bg-[#1F2937] px-3 py-2 text-xs text-[#FDE68A]">
+                      {warnings.map((item) => (
+                        <div key={item}>• {item}</div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {hint ? (
+                    <div className="rounded-lg bg-[#1E3A5F] px-3 py-2 text-xs text-[#BFDBFE]">
+                      {hint}
+                    </div>
+                  ) : null}
                 </div>
-                <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
-                  {teacherReply ||
-                    "Demande une explication ou une correction pour voir l'analyse du professeur ici."}
-                </pre>
-              </div>
-            ) : null}
+              ) : null}
+
+              {activeTab === "teacher" ? (
+                <div className="space-y-2 text-[#E5E7EB]">
+                  <div className="flex items-center gap-2 text-[11px] uppercase tracking-wide text-[#93C5FD]">
+                    <Brain size={13} />
+                    Analyse
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-sm leading-6">
+                    {teacherReply ||
+                      "Utilise Expliquer ou Corriger pour afficher l'analyse ici."}
+                  </pre>
+                </div>
+              ) : null}
+            </div>
           </div>
         </Card>
       </div>
