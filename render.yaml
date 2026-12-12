@@ -54,10 +54,10 @@ services:
       - key: PYTHON_VERSION
         value: "3.12.7"
 
+  # Static site = gratuit, mais SANS champ "plan" (sinon erreur Blueprint).
   - type: web
     name: fls-web
     runtime: static
-    plan: free
     rootDir: frontend
     buildCommand: npm install && npm run build
     staticPublishPath: dist

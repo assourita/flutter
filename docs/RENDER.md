@@ -17,10 +17,12 @@ Dans `.env` local, `AI_API_KEY` est vide → le professeur de secours fonctionne
 1. Ouvre [Render Dashboard](https://dashboard.render.com) → **New** → **Blueprint**
 2. Connecte le repo `assourita/flutter`
 3. Render lit `render.yaml` et propose :
-   - `fls-db` (PostgreSQL)
-   - `fls-api` (Django / Gunicorn)
-   - `fls-web` (Static Site Vite)
+   - `fls-db` (PostgreSQL free)
+   - `fls-api` (Django / Gunicorn free)
+   - `fls-web` (Static Site — gratuit, sans `plan` dans le YAML)
 4. Avant **Apply**, renseigne les variables marquées *sync: false* (voir ci-dessous), ou crée d’abord puis édite-les
+
+> Si tu vois `no such plan free for service type web` sur le front : le Static Site ne doit **pas** avoir `plan: free` (déjà corrigé dans `render.yaml`).
 
 ## 3. Variables à renseigner à la main
 
