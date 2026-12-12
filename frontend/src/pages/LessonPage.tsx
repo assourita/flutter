@@ -13,6 +13,7 @@ import {
   Menu,
   Sparkles,
 } from "lucide-react";
+import { NarrativeLessonBody, type NarrativeContent } from "@/components/lesson/NarrativeLessonBody";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -22,24 +23,20 @@ import { api } from "@/services/api";
 import type { Lesson } from "@/types";
 import { cn } from "@/utils/cn";
 
-type ExampleWalkthrough = { line: string; explanation: string };
-
-type LessonExample = {
-  title: string;
-  code: string;
-  commentary?: string;
-  expected_output?: string;
-  why?: string;
-  walkthrough?: ExampleWalkthrough[];
-};
-
-type LessonContent = {
+type LessonContent = NarrativeContent & {
   introduction?: string;
   analogy?: string;
-  definitions?: Array<{ term: string; definition: string }>;
   explanation?: string;
-  examples?: LessonExample[];
-  line_by_line?: ExampleWalkthrough[];
+  definitions?: Array<{ term: string; definition: string }>;
+  examples?: Array<{
+    title: string;
+    code: string;
+    commentary?: string;
+    expected_output?: string;
+    why?: string;
+    walkthrough?: Array<{ line: string; explanation: string }>;
+  }>;
+  line_by_line?: Array<{ line: string; explanation: string }>;
   common_errors?: string[];
   best_practices?: string[];
   summary?: string[];
@@ -144,21 +141,29 @@ export function LessonPage() {
   const content = (lesson?.content || {}) as LessonContent;
   const moduleLessons = moduleLessonsQuery.data ?? [];
 
-  const toc = useMemo(
-    () => [
+  const isNarrative = content.format === "narrative_v1";
+
+  const toc = useMemo(() => {
+    if (isNarrative) {
+      const items = (content.chapters || []).map((ch) => ({
+        id: `chapter-${ch.number}`,
+        label: `${ch.number}. ${ch.title}`,
+      }));
+      return [
+        ...items.slice(0, 6),
+        { id: "exam-sheet", label: "Fiche examen" },
+        { id: "checklist", label: "Checklist" },
+        { id: "graded-exercises", label: "Exercices notés" },
+        { id: "lesson-quiz", label: "Questions" },
+      ];
+    }
+    return [
       { id: "objectives", label: "Objectifs" },
       { id: "intro", label: "Introduction" },
-      { id: "definitions", label: "Définitions" },
-      { id: "explanation", label: "Explication" },
-      { id: "examples", label: "Exemples" },
-      { id: "errors", label: "Erreurs" },
-      { id: "practice", label: "Entraînement" },
       { id: "graded-exercises", label: "Exercices notés" },
       { id: "lesson-quiz", label: "Questions" },
-      { id: "summary", label: "Résumé" },
-    ],
-    [],
-  );
+    ];
+  }, [content.chapters, isNarrative]);
 
   useEffect(() => {
     setChat([]);
@@ -398,51 +403,38 @@ export function LessonPage() {
           </div>
         </Card>
 
-        <Card className="p-4 sm:p-5">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <Badge>Leçon {lesson.order}</Badge>
-            <h1 className="mt-3 text-xl font-semibold sm:text-2xl">{lesson.title}</h1>
-            <p className="mt-2 text-sm text-secondary">{lesson.summary}</p>
-          </div>
+        <Card className="p-4 sm:p-6">
+        <div className="mb-4 flex justify-end 2xl:hidden">
           <Button
             variant="secondary"
-            className="2xl:hidden"
+            size="sm"
             onClick={() => setTeacherOpen((value) => !value)}
           >
             {teacherOpen ? "Masquer le professeur" : "Professeur IA"}
           </Button>
         </div>
 
-        {teacherOpen ? <div className="mt-4 2xl:hidden">{teacherPanel}</div> : null}
+        {teacherOpen ? <div className="mb-6 2xl:hidden">{teacherPanel}</div> : null}
 
-        <div className="mt-6 space-y-6">
+        {isNarrative ? (
+          <NarrativeLessonBody content={content} lessonTitle={lesson.title} />
+        ) : null}
+
+        <div className={cn("space-y-6", isNarrative ? "mt-10 border-t border-border pt-8" : "mt-6")}>
+          {!isNarrative ? (
           <Section id="objectives" title="Objectifs d'apprentissage" icon={<ListChecks size={18} />}>
             <ul className="list-disc space-y-1 pl-5 text-sm leading-6 text-secondary">
               {lesson.objectives.map((item) => (
                 <li key={item}>{item}</li>
               ))}
             </ul>
-            <div className="mt-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-secondary">
-                Prérequis
-              </div>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-secondary">
-                {lesson.prerequisites.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
           </Section>
+          ) : null}
 
+          {!isNarrative ? (
+          <>
           <Section id="intro" title="Introduction" icon={<BookOpenCheck size={18} />}>
             <p className="text-sm leading-7 text-secondary">{content.introduction}</p>
-            {content.analogy ? (
-              <div className="mt-4 rounded-2xl bg-primary-soft px-4 py-3 text-sm leading-6 text-text">
-                <span className="font-semibold text-primary">Analogie : </span>
-                {content.analogy}
-              </div>
-            ) : null}
           </Section>
 
           <Section id="definitions" title="Définitions" icon={<Lightbulb size={18} />}>
@@ -628,6 +620,8 @@ export function LessonPage() {
               ))}
             </ul>
           </Section>
+          </>
+          ) : null}
 
           <Section
             id="graded-exercises"

@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 from courses.knowledge_base import lookup as kb_lookup
+from courses.narrative_builder import build_narrative
 
 
 def lesson(
@@ -1865,9 +1866,8 @@ def build_generated_content(title: str, module_title: str, module_order: int) ->
 
 
 def get_lesson_content(module_order: int, title: str, module_title: str) -> dict:
-    """Préfère les packs enrichis module-par-module quand disponibles."""
+    """Préfère les packs enrichis, puis convertit en cours narratif (style Jour 2)."""
     kb_entry = kb_lookup(title)
-    # Les packs module_packs priment dès qu'une entrée réelle existe.
     pack_rich = bool(
         kb_entry
         and kb_entry.get("intro")
@@ -1875,20 +1875,29 @@ def get_lesson_content(module_order: int, title: str, module_title: str) -> dict
         and (kb_entry.get("extra_code") or kb_entry.get("definitions") or kb_entry.get("lines"))
     )
     if pack_rich:
-        return build_from_knowledge_base(title, module_title, module_order, kb_entry)
+        legacy = build_from_knowledge_base(title, module_title, module_order, kb_entry)
+    else:
+        key = (module_order, title)
+        if key in PRIORITY_CONTENT:
+            content = PRIORITY_CONTENT[key]
+            if kb_entry and kb_entry.get("source"):
+                tips = list(content.get("exam_tips") or [])
+                tip = f"Référence officielle : {kb_entry['source']}"
+                if tip not in tips:
+                    tips.append(tip)
+                    content = {**content, "exam_tips": tips}
+            legacy = enrich_examples_content(
+                content,
+                title,
+                source=(kb_entry or {}).get("source", ""),
+            )
+        else:
+            legacy = build_generated_content(title, module_title, module_order)
 
-    key = (module_order, title)
-    if key in PRIORITY_CONTENT:
-        content = PRIORITY_CONTENT[key]
-        if kb_entry and kb_entry.get("source"):
-            tips = list(content.get("exam_tips") or [])
-            tip = f"Référence officielle : {kb_entry['source']}"
-            if tip not in tips:
-                tips.append(tip)
-                content = {**content, "exam_tips": tips}
-        return enrich_examples_content(
-            content,
-            title,
-            source=(kb_entry or {}).get("source", ""),
-        )
-    return build_generated_content(title, module_title, module_order)
+    return build_narrative(
+        title=title,
+        module_title=module_title,
+        module_order=module_order,
+        entry=kb_entry if pack_rich else None,
+        legacy=legacy,
+    )
